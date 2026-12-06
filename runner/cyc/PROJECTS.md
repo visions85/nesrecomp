@@ -137,6 +137,13 @@ The hosts publish all seats before game callbacks, and `nes_input_seat(1..4)`
 reads their mapped buttons. Headless input files accept `3:` and `4:` seat
 prefixes.
 
+`GAME_BUTTONS 3` adds a third host-only game action, X, beside L and R (default
+2); `GAME_BUTTONS 4` and `5` add Y and Z. Their bindings appear in the
+launcher's controls and config.ini (`x`, `y`, `z`), input routes accept `X`, `Y`
+and `Z` in `X<n>:` lines, and `nes_input_game_buttons()` reports them as
+`CYC_GAME_X`, `CYC_GAME_Y` and `CYC_GAME_Z`. Online input rows carry only L and
+R, so X, Y and Z read as released in a netplay room.
+
 Windowed cartridge games with battery storage automatically load and atomically
 save `<executable dir>/saves/<ROM stem>.sav`. Headless runs persist only with
 `--save-file FILE`; `--no-save` disables loading and writing. A damaged save is

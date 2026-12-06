@@ -27,8 +27,16 @@ const char *cyc_button_key(int b) { return b >= 0 && b < CYC_INPUT_BUTTONS ? BUT
 const char *cyc_button_label(int b) { return b >= 0 && b < CYC_INPUT_BUTTONS ? BUTTON_LABELS[b] : ""; }
 const char *cyc_shortcut_key(int s) { return s >= 0 && s < CYC_SC_COUNT ? SHORTCUT_KEYS[s] : ""; }
 const char *cyc_shortcut_label(int s) { return s >= 0 && s < CYC_SC_COUNT ? SHORTCUT_LABELS[s] : ""; }
-const char *cyc_game_button_key(int b) { return b == 0 ? "l" : b == 1 ? "r" : ""; }
-const char *cyc_game_button_label(int b) { return b == 0 ? "Game L" : b == 1 ? "Game R" : ""; }
+const char *cyc_game_button_key(int b) {
+    return b == 0 ? "l" : b == 1 ? "r" : b == 2 && b < CYC_GAME_BUTTONS ? "x" :
+           b == 3 && b < CYC_GAME_BUTTONS ? "y" :
+           b == 4 && b < CYC_GAME_BUTTONS ? "z" : "";
+}
+const char *cyc_game_button_label(int b) {
+    return b == 0 ? "Game L" : b == 1 ? "Game R" : b == 2 && b < CYC_GAME_BUTTONS ? "Game X" :
+           b == 3 && b < CYC_GAME_BUTTONS ? "Game Y" :
+           b == 4 && b < CYC_GAME_BUTTONS ? "Game Z" : "";
+}
 
 void cyc_bindings_profile(CycBindings *b, const CycInputProfile *profile) {
     if (!profile) return;

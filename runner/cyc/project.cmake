@@ -77,7 +77,7 @@ nesrecomp_map_build_paths(
     "${NESRECOMP_SHARED_CORE_ROOT}" "shared-cores")
 
 function(nesrecomp_add_cycle_game target)
-    cmake_parse_arguments(CYC "HEADLESS;NO_RECOMP_UI;MODS;HD_PACKS;TWITCH_CHAT;WIDESCREEN" "ROM;GAME_CONFIG;SEED_FILE;CAPTURE_FILE;RECOMPILER;BIOS;BOXART;GAME_ID;PLAYERS;ZAPPER_PORT;REGION;PASSWORD_SAVE;PASSWORD_SAVE_LABEL;WIDESCREEN_OPTIONS"
+    cmake_parse_arguments(CYC "HEADLESS;NO_RECOMP_UI;MODS;HD_PACKS;TWITCH_CHAT;WIDESCREEN" "ROM;GAME_CONFIG;SEED_FILE;CAPTURE_FILE;RECOMPILER;BIOS;BOXART;GAME_ID;PLAYERS;GAME_BUTTONS;ZAPPER_PORT;REGION;PASSWORD_SAVE;PASSWORD_SAVE_LABEL;WIDESCREEN_OPTIONS"
         "HOST_EXTRAS" ${ARGN})
     if(CYC_UNPARSED_ARGUMENTS OR NOT CYC_ROM)
         message(FATAL_ERROR "nesrecomp_add_cycle_game requires ROM; unknown arguments: ${CYC_UNPARSED_ARGUMENTS}")
@@ -248,6 +248,14 @@ function(nesrecomp_add_cycle_game target)
         if(CYC_PASSWORD_SAVE_LABEL)
             target_compile_definitions(${target} PRIVATE "CYC_GAME_PASSWORD_SAVE_LABEL=\"${CYC_PASSWORD_SAVE_LABEL}\"")
         endif()
+    endif()
+    if(CYC_GAME_BUTTONS)
+        # Host-only game actions beside the NES pad: 2 (L, R; the default) to 5 (+ X, Y, Z);
+        # X, Y and Z are offline only.
+        if(NOT CYC_GAME_BUTTONS MATCHES "^[2345]$")
+            message(FATAL_ERROR "GAME_BUTTONS must be 2 to 5")
+        endif()
+        target_compile_definitions(${target} PRIVATE CYC_GAME_BUTTONS=${CYC_GAME_BUTTONS})
     endif()
     if(CYC_PLAYERS)
         if(NOT CYC_PLAYERS MATCHES "^[1234]$")

@@ -46,8 +46,17 @@ extern "C" {
 #define CYC_INPUT_BUTTONS 8      /* NES bit order, MSB first: A B Select Start Up Down Left Right */
 #define CYC_INPUT_MAX_PADS 8
 #define CYC_INPUT_PAD_AXES 6     /* SDL_CONTROLLER_AXIS_MAX */
+/* Optional host-only game actions beside the NES pad: L and R, plus an
+ * opt-in X, Y and Z (GAME_BUTTONS 3-5 in nesrecomp_add_cycle_game). They
+ * reach nes_input_game_buttons() offline, in replays and input routes; online
+ * input carries only L and R (10-bit rows), so X, Y and Z read 0 in a netplay room. */
+#ifndef CYC_GAME_BUTTONS
 #define CYC_GAME_BUTTONS 2
-enum { CYC_GAME_L = 1u, CYC_GAME_R = 2u };
+#endif
+#if CYC_GAME_BUTTONS < 2 || CYC_GAME_BUTTONS > 5
+#error CYC_GAME_BUTTONS must be 2 to 5
+#endif
+enum { CYC_GAME_L = 1u, CYC_GAME_R = 2u, CYC_GAME_X = 4u, CYC_GAME_Y = 8u, CYC_GAME_Z = 16u };
 
 typedef enum {
     CYC_SC_DISK,

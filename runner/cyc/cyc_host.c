@@ -187,6 +187,7 @@
 #include "cyc_render.h"
 #include "cyc_run.h"
 #include "cyc_session.h"
+#include "cyc_input.h"
 #ifdef NESRECOMP_CYCLE_HDPACK_MODS
 #include "cyc_hdpack.h"
 #endif
@@ -487,6 +488,9 @@ static uint32_t parse_game_buttons(const char *s) {
         if (!n) break;
         if (name_is(s, n, "L")) bits |= 1u;
         if (name_is(s, n, "R")) bits |= 2u;
+        if (name_is(s, n, "X") && CYC_GAME_BUTTONS > 2) bits |= 4u;
+        if (name_is(s, n, "Y") && CYC_GAME_BUTTONS > 3) bits |= 8u;
+        if (name_is(s, n, "Z") && CYC_GAME_BUTTONS > 4) bits |= 16u;
         s += n;
     }
     return bits;
