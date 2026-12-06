@@ -36,6 +36,32 @@ const CycModReadOverride *cyc_mod_rom_read_overrides;
 
 unsigned cyc_mod_rom_read_override_count(void) { return read_override_count; }
 
+static CycModPrgRedirect redirects[CYC_MOD_PRG_REDIRECTS_MAX];
+static unsigned redirect_count;
+const CycModPrgRedirect *cyc_mod_prg_redirects;
+unsigned cyc_mod_prg_redirect_count(void) { return redirect_count; }
+
+bool cyc_mod_set_prg_read_redirect(uint32_t offset, uint32_t len, uint32_t src)
+{
+    for (unsigned i = 0; i < redirect_count; i++) {
+        if (redirects[i].offset != offset) continue;
+        memmove(&redirects[i], &redirects[i + 1], (redirect_count - i - 1) * sizeof redirects[0]);
+        redirect_count--;
+        break;
+    }
+    bool ok = true;
+    if (len) {
+        if (hw_cart.prg && ((uint64_t)offset + len > hw_cart.prg_len || (uint64_t)src + len > hw_cart.prg_len)) ok = false;
+        for (unsigned i = 0; ok && i < redirect_count; i++)
+            if (offset < redirects[i].offset + redirects[i].len && redirects[i].offset < offset + len) ok = false;
+        if (ok && redirect_count >= CYC_MOD_PRG_REDIRECTS_MAX) ok = false;
+        if (ok) redirects[redirect_count++] = (CycModPrgRedirect){offset, len, src};
+    }
+    cyc_mod_prg_redirects = redirect_count ? redirects : NULL;
+    hw_rom_reads_refresh();
+    return ok;
+}
+
 bool cyc_mod_set_rom_read_override(uint16_t addr, uint8_t value)
 {
     if (addr < 0x8000) return false;
@@ -85,6 +111,8 @@ void cyc_mod_clear_rom_read_overrides(void)
 {
     read_override_count = 0;
     cyc_mod_rom_read_overrides = NULL;
+    redirect_count = 0;
+    cyc_mod_prg_redirects = NULL;
     hw_rom_reads_refresh();
 }
 
@@ -275,12 +303,37 @@ size_t cyc_mod_copy_cart_payload(uint8_t *out, size_t capacity) {
     }
     return size;
 }
+bool cyc_mod_expand_prg(const uint8_t *data, size_t len) {
+    if (s_open) return false;
+    return hw_cart_expand_prg(data, len);
+}
+bool cyc_mod_set_prg_alias(uint8_t value, uint32_t bank8) {
+    if (s_open) return false;
+    return hw_cart_set_prg_alias(value, bank8);
+}
+size_t cyc_mod_prg_base_size(void) { return hw_cart.prg_base_len ? hw_cart.prg_base_len : hw_cart.prg_len; }
+size_t cyc_mod_prg_size(void) { return hw_cart.prg_len; }
+static bool s_mod_headless = true;
+bool cyc_mod_headless(void) { return s_mod_headless; }
+void cyc_mod_set_headless(bool headless) { s_mod_headless = headless; }
 void cyc_mod_set_apu_audio_mute(uint8_t mask) { apu_set_audio_mute(mask); }
 
 bool cyc_mod_chr_poke(uint16_t addr, uint8_t value) {
     if (s_open || addr >= 0x2000 || !hw_cart.chr_write[addr >> 10]) return false;
     hw_cart.chr[hw_cart_chr_index(addr)] = value;
     ppu_state_reloaded();
+    return true;
+}
+/* One CPU write cycle (cyc_mod.h): the bus cycle of a store instruction, run
+ * by the same start / access / finish path cpu_write() uses for a device
+ * register, so every PPU implementation (native, HLE, LLE, FRAME) and the
+ * mapper see it at its own time; no interrupt poll (the next instruction's
+ * poll sees anything raised meanwhile). */
+bool cyc_mod_io_write(uint16_t addr, uint8_t value) {
+    if (s_open || hw_isolated || !((addr >= 0x2000 && addr < 0x4000) || addr >= 0x8000)) return false;
+    hw_cycle_start(addr, HW_WITH_SITE(HW_WRITE, HR_S_IO_W));
+    hw_write(addr, value);
+    hw_cycle_finish(false);
     return true;
 }
 bool cyc_mod_ciram_upload(size_t offset, const uint8_t *bytes, size_t size) {

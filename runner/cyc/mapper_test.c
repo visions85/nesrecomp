@@ -1095,8 +1095,50 @@ static void test_native_deadlines(void)
     CHECK(hw_cart_native_decline() == NULL && hw_cart_native_deadline() == 65535);
 }
 
+
+/* Engine extension, not a real board: MMC3 PRG expansion (hw_cart_expand_prg).
+ * A 512 KB stock image plus appended banks; R6/R7 values below the stock count
+ * map as before, values at or past it go through prg_alias. */
+static uint8_t big_prg[0x100000];
+static void test_mmc3_prg_expansion(void)
+{
+    /* Not expanded: a value past the image wraps like the real chip. */
+    cart(4, 256, 128);
+    mmc3_reg(6, 40, 0x00); prg_banks(40 & 31, 1, 30, 31);
+    CHECK(!hw_cart_set_prg_alias(40, 0));
+
+    memset(&hw_cart, 0, sizeof(hw_cart));
+    hw_cart.mapper = 4; hw_cart.prg = big_prg; hw_cart.chr = chr;
+    hw_cart.prg_base_len = 0x80000;          /* 64 stock banks */
+    hw_cart.prg_len = 0xA0000;               /* +16 appended banks (64..79) */
+    hw_cart.prg_slots = 0x100000 / 4096;     /* padded to a power of two */
+    hw_cart.chr_pages = 256;
+    hw_cart_prg_alias_default();
+    hw_cart_power_on();
+    prg_banks(0, 1, 62, 63);                 /* fixed slots: stock last two */
+    mmc3_reg(6, 5, 0x00); mmc3_reg(7, 63, 0x00); prg_banks(5, 63, 62, 63);
+    mmc3_reg(6, 0x40, 0x00); prg_banks(0, 63, 62, 63);   /* default alias: stock wrap */
+    mmc3_reg(6, 0x7F, 0x00); prg_banks(63, 63, 62, 63);
+    mmc3_reg(6, 0x40, 0x00);
+    CHECK(hw_cart_set_prg_alias(0x40, 70));  /* live register follows the alias */
+    prg_banks(70, 63, 62, 63);
+    CHECK(hw_cart_set_prg_alias(0xC5, 79));
+    mmc3_reg(7, 0xC5, 0x00); prg_banks(70, 79, 62, 63);
+    mmc3_reg(6, 0x40, 0x40); prg_banks(62, 79, 70, 63); /* PRG mode 1 swaps $8000/$C000 */
+    CHECK(!hw_cart_set_prg_alias(0x3F, 70)); /* stock values are not aliasable */
+    CHECK(!hw_cart_set_prg_alias(0x41, 80)); /* past the image */
+    big_prg[79 * 8192 + 0x123] = 0x5a;
+    CHECK(hw_cart.prg[hw_cart.prg_off[2] + 0x123] == 0x5a);
+    hw_cart_power_on();                      /* aliases are wiring: reset keeps them */
+    mmc3_reg(6, 0x40, 0x00); prg_banks(70, 1, 62, 63);
+    hw_cart_prg_alias_default();
+    mmc3_reg(6, 0x40, 0x00); prg_banks(0, 1, 62, 63);
+}
+
 int main(void)
 {
+    test_mmc3_prg_expansion();
+    printf("mmc3 prg expansion: %u checks passed\n", checks);
     test_native_deadlines();
     cart(0, 32, 8);
     prg_banks(0, 1, 2, 3);

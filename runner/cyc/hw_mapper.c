@@ -306,18 +306,38 @@ static unsigned namco108_chr_a16(unsigned page, unsigned bank)
     return (bank & 0x3f) | (page >= 4 ? 0x40 : 0);
 }
 
+/* MMC3 PRG expansion (not hardware): with banks appended after the stock
+ * image, R6/R7 values below the stock bank count select stock banks exactly
+ * as before; values at or past it go through prg_alias to any appended bank.
+ * The fixed slots stay on the stock image's last two banks. */
+static int mmc3_prg_bank(uint8_t value)
+{
+    if (!hw_cart.prg_base_len) return value;
+    unsigned base = hw_cart.prg_base_len / 0x2000u;
+    return value < base ? value : hw_cart.prg_alias[value];
+}
+
+void hw_cart_prg_alias_default(void)
+{
+    unsigned base = hw_cart.prg_base_len / 0x2000u;
+    for (unsigned v = 0; v < 256; ++v)
+        hw_cart.prg_alias[v] = (uint16_t)(base && (base & (base - 1)) == 0 ? v & (base - 1) : base ? v % base : v);
+}
+
 static void mmc3_apply(void)
 {
     const uint8_t *r = hw_cart.m.reg;
+    int last = hw_cart.prg_base_len ? (int)(hw_cart.prg_base_len / 0x2000u) - 1 : -1;
+    int second = last == -1 ? -2 : last - 1;
     if (hw_cart.m.bank_select & 0x40) {
-        map_prg8(0, -2);
-        map_prg8(2, r[6]);
+        map_prg8(0, second);
+        map_prg8(2, mmc3_prg_bank(r[6]));
     } else {
-        map_prg8(0, r[6]);
-        map_prg8(2, -2);
+        map_prg8(0, mmc3_prg_bank(r[6]));
+        map_prg8(2, second);
     }
-    map_prg8(1, r[7]);
-    map_prg8(3, -1);
+    map_prg8(1, mmc3_prg_bank(r[7]));
+    map_prg8(3, last);
     if (hw_cart.mapper == 206 && hw_cart.info.submapper == 1) map_prg32(0);
 
     /* Bit 7 swaps the 2KB and 1KB halves of the pattern tables (it inverts
@@ -1640,4 +1660,17 @@ void hw_cart_state_dump(void *file)
                "cart.irq_reload %02X\ncart.irq_enable %02X\ncart.irq_out %02X\ncart.a12 %02X\ncart.latch %02X\n",
             hw_cart.m.mirror_reg, hw_cart.m.ram_protect, hw_cart.m.irq_latch, hw_cart.m.irq_counter,
             hw_cart.m.irq_reload, hw_cart.m.irq_enable, hw_cart.m.irq_out, hw_cart.m.a12, hw_cart.m.latch);
+}
+
+/* ------------------------------------------------------------------------- */
+/* MMC3 PRG expansion                                                        */
+/* ------------------------------------------------------------------------- */
+
+bool hw_cart_set_prg_alias(uint8_t value, uint32_t bank8)
+{
+    if (hw_cart.mapper != 4 || !hw_cart.prg_base_len) return false;
+    if (value < hw_cart.prg_base_len / 0x2000u || bank8 >= hw_cart.prg_len / 0x2000u) return false;
+    hw_cart.prg_alias[value] = (uint16_t)bank8;
+    mmc3_apply();
+    return true;
 }

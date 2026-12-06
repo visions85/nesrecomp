@@ -672,6 +672,12 @@ uint8_t hw_read(uint16_t addr)
  * has not asked for one, so this costs a load and a branch per ROM read. */
 static inline uint8_t hw_rom_read_override(uint16_t addr, uint8_t value)
 {
+    const CycModPrgRedirect *r = cyc_mod_prg_redirects;
+    if (r) {
+        uint32_t offset = hw_cart.prg_off[(addr >> 12) & 7] + (addr & 0xFFFu);
+        for (unsigned i = 0, n = cyc_mod_prg_redirect_count(); i < n; i++)
+            if (offset - r[i].offset < r[i].len) { value = hw_cart.prg[r[i].src + (offset - r[i].offset)]; break; }
+    }
     const CycModReadOverride *t = cyc_mod_rom_read_overrides;
     if (!t) return value;
     for (unsigned i = 0, n = cyc_mod_rom_read_override_count(); i < n; i++) {
@@ -686,7 +692,7 @@ static inline uint8_t hw_rom_read_override(uint16_t addr, uint8_t value)
 bool hw_rom_reads_live;
 void hw_rom_reads_refresh(void)
 {
-    hw_rom_reads_live = hw_prg_data_modified || cyc_mod_rom_read_overrides != NULL;
+    hw_rom_reads_live = hw_prg_data_modified || cyc_mod_rom_read_overrides != NULL || cyc_mod_prg_redirects != NULL;
 }
 
 uint8_t hw_native_rom_value(uint16_t addr, uint8_t folded)
@@ -917,7 +923,8 @@ const uint8_t *hw_prg_guard_reference(size_t *size)
 }
 const uint8_t *hw_prg_guard_image(size_t *size)
 {
-    *size = hw_cart.prg_len;
+    /* Compiled code covers the stock image only (MMC3 PRG expansion). */
+    *size = hw_cart.prg_base_len ? hw_cart.prg_base_len : hw_cart.prg_len;
     if (!hw_prg_guard_epoch || prg_guard_untracked || prg_guard_exhausted ||
         (hw_cart.mapper != 0 && hw_cart.mapper != 1 && hw_cart.mapper != 4 && hw_cart.mapper != 66))
         return NULL;
@@ -1067,6 +1074,35 @@ size_t cyc_nvram_size(unsigned region) { NesNvram n=nvram_region(region); return
 bool cyc_nvram_export(unsigned region, void *buffer, size_t size) {
     return nes_nvram_transfer(nvram_region(region),buffer,size,false);
 }
+/* MMC3 PRG expansion: append banks after the stock PRG. The stock image keeps
+ * offset 0, so the compiled program, its PRG offsets and the identity checks
+ * (already done when this runs) are unaffected; appended banks hold data or
+ * interpreted code reached through prg_alias (hw_mapper.c). Call once, after
+ * the cartridge loads and before power-on; the contents must be the same on
+ * every run that shares save states, since the PRG hash covers them. */
+bool hw_cart_expand_prg(const uint8_t *data, size_t len)
+{
+    if (hw_cart.mapper != 4 || hw_cart.prg_base_len || !hw_cart.prg || !data ||
+        !len || (len % 0x2000u) || (hw_cart.prg_len % 0x2000u)) return false;
+    size_t total = (size_t)hw_cart.prg_len + len;
+    if (total / 0x2000u > 0x10000u || total > 0x40000000u) return false;
+    uint32_t alloc;
+    uint8_t *prg = alloc_padded(NULL, total, &alloc);
+    if (!prg) return false;
+    memcpy(prg, hw_cart.prg, hw_cart.prg_len);
+    memcpy(prg + hw_cart.prg_len, data, len);
+    free(hw_cart.prg);
+    hw_cart.prg = prg;
+    hw_cart.prg_base_len = hw_cart.prg_len;
+    hw_cart.prg_len = (uint32_t)total;
+    hw_cart.prg_slots = alloc / 4096;
+    hw_cart_prg_alias_default();
+    prg_hash_valid = false;
+    hw_rom_reads_refresh();
+    hw_cart_power_on();   /* re-derive every mapping against the new buffer */
+    return true;
+}
+
 bool cyc_nvram_import(unsigned region, const void *buffer, size_t size) {
     return nes_nvram_transfer(nvram_region(region),(void *)buffer,size,true);
 }

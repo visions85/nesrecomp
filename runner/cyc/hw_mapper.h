@@ -50,6 +50,13 @@ const char *hw_cart_mapper_name(int mapper);
 /* Power-on: the bank configuration a cold console comes up in, and the
  * mapper's registers cleared. Called by cyc_power_on(). */
 void hw_cart_power_on(void);
+/* MMC3 PRG expansion. hw_cart_expand_prg appends len bytes (a multiple of
+ * 8 KiB) after the stock PRG before power-on; hw_cart_set_prg_alias points an
+ * R6/R7 value at or past the stock bank count at a physical 8 KiB bank. */
+bool hw_cart_expand_prg(const uint8_t *data, size_t len);
+bool hw_cart_set_prg_alias(uint8_t value, uint32_t bank8);
+/* Reset every alias to the stock wrap (value mod stock bank count). */
+void hw_cart_prg_alias_default(void);
 
 /* Native device intervals (hw_machine.c). A board either states how many CPU
  * cycles from tick 1 it can be advanced with no CPU-visible event of its own

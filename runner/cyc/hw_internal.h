@@ -191,6 +191,14 @@ typedef struct {
     uint8_t *prg;
     uint32_t prg_len;
     uint32_t prg_slots;         /* prg_len / 0x1000, rounded up to a power of 2 */
+    /* MMC3 PRG expansion (hw_cart_expand_prg): the stock PRG size when banks
+     * were appended after the cartridge image, else 0. The stock image stays
+     * at offset 0, so compiled code and its PRG offsets are unchanged. */
+    uint32_t prg_base_len;
+    /* MMC3 PRG expansion: R6/R7 value -> physical 8 KB bank for values at or
+     * past the stock bank count. Board wiring set by a mod, so it survives
+     * console reset (outside m, which power-on clears); saved with the cart. */
+    uint16_t prg_alias[256];
     uint8_t *chr;               /* CHR ROM, or CHR RAM */
     uint32_t chr_len;
     uint32_t chr_pages;         /* chr_len / 0x400, rounded up to a power of 2 */
@@ -233,6 +241,9 @@ typedef struct {
         uint8_t  bank_select, reg[8], mirror_reg, ram_protect;
         uint8_t  irq_latch, irq_counter, irq_reload, irq_enable, irq_out;
         uint8_t  a12;               /* A12 as the mapper last saw it */
+        /* MMC3 PRG expansion: R6/R7 values at or past the stock bank count
+         * select the physical 8 KiB bank this table names (default: the
+         * stock wrap, value mod stock banks). Saved with the mapper. */
         uint64_t a12_low_cycle;     /* hw.cycles when A12 went low (0 = high) */
         /* UxROM / CNROM / AxROM / GxROM latches. */
         uint8_t  latch;

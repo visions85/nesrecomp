@@ -1355,6 +1355,7 @@ static int host_main(int argc, char **argv) {
         return 2;
     }
 #endif
+    cyc_mod_set_headless(headless);
     if (headless && mods_root) {
         char err[512];
         if (!cyc_session_mods_init(mods_root, err, sizeof(err))) {

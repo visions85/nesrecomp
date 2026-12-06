@@ -96,6 +96,18 @@ bool cyc_mod_set_prg_read_override(uint32_t offset, uint8_t compare, uint8_t val
  * the state ends, so the table - and the ROM-read slow path - is empty again). False if absent. */
 bool cyc_mod_remove_prg_read_override(uint32_t offset);
 void cyc_mod_clear_rom_read_overrides(void);
+/* Range redirect: CPU reads of physical PRG [offset, offset+len) return the
+ * bytes at [src, src+len) instead (data tables that differ per mod choice and
+ * do not fit the override table). Host policy like the overrides above: not
+ * serialized, re-applied by the mod. Applied before the byte overrides, so an
+ * override can still qualify against the redirected byte. len 0 removes the
+ * redirect at offset. At most CYC_MOD_PRG_REDIRECTS_MAX ranges; ranges must
+ * lie inside the PRG image and not overlap. */
+#define CYC_MOD_PRG_REDIRECTS_MAX 8
+typedef struct { uint32_t offset, len, src; } CycModPrgRedirect;
+bool cyc_mod_set_prg_read_redirect(uint32_t offset, uint32_t len, uint32_t src);
+extern const CycModPrgRedirect *cyc_mod_prg_redirects;   /* NULL when none */
+unsigned cyc_mod_prg_redirect_count(void);
 
 /* Optional trusted content tools. An escaped writable PRG pointer prevents
  * guarded native ROM admission until another image is loaded. A missing
@@ -119,6 +131,23 @@ bool cyc_mod_apply_cart_data_payload(const uint8_t *payload, size_t size);
 /* Copy the loaded physical PRG + CHR-ROM without changing dispatch policy.
  * Returns the required size; copies only when capacity is sufficient. */
 size_t cyc_mod_copy_cart_payload(uint8_t *out, size_t capacity);
+/* MMC3 PRG expansion (engine extension; the real chip addresses 512 KB).
+ * Appends `len` bytes (8 KB multiples) after the loaded PRG and powers the cart
+ * on again; the stock image stays at offset 0 and the fixed $C000/$E000 slots
+ * stay on its last two banks. Call once, at activation, before power-on.
+ * R6/R7 values at or past the stock bank count select prg_alias[value]
+ * (default: the stock wrap, so unmodified code behaves as before). */
+bool cyc_mod_expand_prg(const uint8_t *data, size_t len);
+/* Point an R6/R7 value (>= stock 8 KB bank count) at any physical 8 KB bank. */
+bool cyc_mod_set_prg_alias(uint8_t value, uint32_t bank8);
+/* Stock PRG length (before expansion) and current physical PRG length. */
+size_t cyc_mod_prg_base_size(void);
+size_t cyc_mod_prg_size(void);
+/* Whether this run has no window (--headless, --frames, QA routes): mods keep
+ * their own files (saves) only when told a path explicitly. True until the
+ * host has parsed its arguments. */
+bool cyc_mod_headless(void);
+void cyc_mod_set_headless(bool headless);
 /* Mapped CHR RAM only; for a finished tile transfer, outside isolated calls. */
 bool cyc_mod_chr_poke(uint16_t ppu_addr, uint8_t value);
 /* Audio-only channel mute (bit 0 pulse 1, 1 pulse 2, 2 triangle, 3 noise, 4 DMC): the mix drops those channels, the
@@ -130,6 +159,17 @@ void cyc_mod_set_apu_audio_mute(uint8_t mask);
  * Caller owns mirroring/nametable layout. Refused in isolation, on NULL input
  * or outside physical CIRAM. Atomic validation; no clock or register effects. */
 bool cyc_mod_ciram_upload(size_t offset, const uint8_t *bytes, size_t size);
+/* A store to a device register as the program's own store instruction makes
+ * it: one CPU write cycle at the current time (it advances the machine by that
+ * cycle, as the instruction's write cycle would), through the same bus path,
+ * so every PPU implementation (native, HLE, LLE) and the mapper see the access
+ * with their usual timing; the effects are machine state (saved, replayed).
+ * PPU registers $2000-$3FFF and cartridge registers $8000-$FFFF; RAM and work
+ * RAM go through cyc_mod_poke. For a hook site's callback (an instruction
+ * boundary, e.g. a mid-frame split handler that should write $2006 / $2005
+ * values the program does not); no interrupt is polled during the cycle.
+ * Refused (false, nothing done) inside isolated calls or for other addresses. */
+bool cyc_mod_io_write(uint16_t addr, uint8_t value);
 /* CPU writes to $2006 (completed address) and $2007 (address/value before the
  * write). Optional content-tool callback; suppressed during isolated calls.
  * The hook is host policy and is not serialized as machine state. */

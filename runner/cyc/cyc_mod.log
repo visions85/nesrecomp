@@ -1,0 +1,17 @@
+[cyc_mod_io_write]
+Ghidra: not applicable (engine API). The 6502 store's last cycle is the bus
+write; cpu6502.h cpu_write() performs it for a device register as
+hw_cycle_start(addr, HW_WRITE) / hw_write() / hw_cycle_finish(), and every PPU
+implementation (hw_ppu_native.inc ppu_write, hw_ppu.c write_register, the
+FRAME wrapper) and the mapper take their timing from that cycle's master tick.
+Rationale: a mod at a hook site sometimes has to make a register store the
+program does not (e.g. a mid-frame $2006/$2005 sequence after a split handler
+that loads v with coarse x 0). Running the very same cycle sequence keeps the
+access exactly as a CPU store's: same tick, same native catch-up, same ring
+event, machine state only (savestates and replay need nothing extra). It costs
+the one write cycle, as the store would; it does not poll interrupts (a store's
+write cycle is not the instruction's poll cycle; the next instruction polls).
+Only PPU ($2000-$3FFF) and cartridge register ($8000-$FFFF) space is accepted:
+RAM / work RAM keep the write-watch path of cyc_mod_poke, and APU/DMA side
+effects ($4014 stalls) are outside the API's purpose. Refused in isolated calls
+(no clock runs there).
