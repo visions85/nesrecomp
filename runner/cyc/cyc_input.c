@@ -182,6 +182,68 @@ bool cyc_pad_parse(const char *text, int *v)
     return true;
 }
 
+static const char *ps_button_name(int button, int family)
+{
+    switch (button) {
+    case SDL_CONTROLLER_BUTTON_A: return CYC_GLYPH_CROSS;
+    case SDL_CONTROLLER_BUTTON_B: return CYC_GLYPH_CIRCLE;
+    case SDL_CONTROLLER_BUTTON_X: return CYC_GLYPH_SQUARE;
+    case SDL_CONTROLLER_BUTTON_Y: return CYC_GLYPH_TRIANGLE;
+    case SDL_CONTROLLER_BUTTON_BACK:
+        return family == CYC_PAD_FAMILY_PS5 ? "CREATE" : family == CYC_PAD_FAMILY_PS4 ? "SHARE" : "SELECT";
+    case SDL_CONTROLLER_BUTTON_START: return family == CYC_PAD_FAMILY_PS3 ? "START" : "OPTIONS";
+    case SDL_CONTROLLER_BUTTON_GUIDE: return "PS";
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return "L1";
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return "R1";
+    case SDL_CONTROLLER_BUTTON_LEFTSTICK: return "L3";
+    case SDL_CONTROLLER_BUTTON_RIGHTSTICK: return "R3";
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: return "UP";
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return "DOWN";
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return "LEFT";
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return "RIGHT";
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    case SDL_CONTROLLER_BUTTON_TOUCHPAD: return "TOUCHPAD";
+#endif
+    default: return NULL;
+    }
+}
+
+void cyc_binding_hint_family(const CycBinding *b, int family, char *out, size_t n)
+{
+    if (!CYC_PAD_FAMILY_IS_PS(family) || !b->pad) { cyc_binding_hint(b, out, n); return; }
+    char key[32] = "", pad[64] = "";
+    if (b->key) {
+        cyc_key_text(b->key, key, sizeof(key));
+        for (char *c = key; *c; ++c) *c = (char)toupper((unsigned char)*c);
+    }
+    if (CYC_PAD_IS_BUTTON(b->pad) || CYC_PAD_IS_COMBO(b->pad)) {
+        uint32_t mask = CYC_PAD_IS_BUTTON(b->pad) ? 1u << (b->pad - 1) : (uint32_t)(b->pad - 1000);
+        size_t at = 0;
+        for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX && i < 32 && at < sizeof(pad); ++i) {
+            if (!(mask & (1u << i))) continue;
+            const char *name = ps_button_name(i, family);
+            char other[32];
+            if (!name) {
+                const char *s = SDL_GameControllerGetStringForButton((SDL_GameControllerButton)i);
+                snprintf(other, sizeof(other), "%s", s ? s : "?");
+                for (char *c = other; *c; ++c) *c = (char)toupper((unsigned char)*c);
+                name = other;
+            }
+            int w = snprintf(pad + at, sizeof(pad) - at, "%s%s", at ? "+" : "", name);
+            if (w > 0) at += (size_t)w;
+        }
+    } else if (b->pad == CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1)) {
+        snprintf(pad, sizeof(pad), "L2");
+    } else if (b->pad == CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1)) {
+        snprintf(pad, sizeof(pad), "R2");
+    } else {
+        cyc_pad_text(b->pad, pad, sizeof(pad));
+        for (char *c = pad; *c; ++c) *c = (char)toupper((unsigned char)*c);
+    }
+    if (key[0] && pad[0]) snprintf(out, n, "%s / %s", key, pad);
+    else snprintf(out, n, "%s", key[0] ? key : pad);
+}
+
 void cyc_binding_hint(const CycBinding *b, char *out, size_t n)
 {
     static const struct { int button; const char *hint; } SHORT[] = {

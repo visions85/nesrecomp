@@ -42,6 +42,7 @@ static int s_side_values[MAX_SIDES + 1];
 static char s_drive_desc[128], s_eject_label[48];
 static char s_axis_desc[MAX_AXES][160];
 static char s_shortcut_label[CYC_SC_COUNT][96];
+static char s_accept_label[32] = "Enter / A", s_back_label[32] = "Backspace / B";
 static char s_axis_key[MAX_AXES][24];
 static char s_shortcut_key[CYC_SC_COUNT][24];
 static uint64_t s_quit_armed;
@@ -295,9 +296,13 @@ static void refresh(void)
                                                                              : from);
         }
     }
+    const int family = s_host.pad_family ? s_host.pad_family() : CYC_PAD_FAMILY_GENERIC;
+    const bool ps = CYC_PAD_FAMILY_IS_PS(family);
+    snprintf(s_accept_label, sizeof(s_accept_label), "Enter / %s", ps ? CYC_GLYPH_CROSS : "A");
+    snprintf(s_back_label, sizeof(s_back_label), "Backspace / %s", ps ? CYC_GLYPH_CIRCLE : "B");
     for (int i = 0; i < CYC_SC_COUNT; ++i) {
         char hint[64];
-        cyc_binding_hint(&s_host.settings->bind.shortcut[i], hint, sizeof(hint));
+        cyc_binding_hint_family(&s_host.settings->bind.shortcut[i], family, hint, sizeof(hint));
         if (!s_host.settings->bind.shortcut[i].key && !s_host.settings->bind.shortcut[i].pad)
             snprintf(hint, sizeof(hint), "unbound");
         snprintf(s_shortcut_label[i], sizeof(s_shortcut_label[i]), "%s: %s", cyc_shortcut_label(i), hint);
@@ -589,8 +594,8 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
     std.menu.title = host->title;
     std.menu.subtitle = host->fds ? "FAMICOM DISK SYSTEM" : "NES";
     std.menu.theme = "nes";
-    std.menu.accept_label = "Enter / A";
-    std.menu.back_label = "Backspace / B";
+    std.menu.accept_label = s_accept_label;   /* refresh() names the pad's buttons */
+    std.menu.back_label = s_back_label;
     std.menu.callbacks.get_value = get_value;
     std.menu.callbacks.set_value = set_value;
     std.menu.callbacks.run_action = run_action;

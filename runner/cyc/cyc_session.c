@@ -27,6 +27,12 @@
 #error "a cycle game built with mods defines CYC_MOD_ROM_CRC32 (prepare_project.py)"
 #endif
 #endif
+#if NESRECOMP_ENABLE_MODS && defined(CYC_WITH_RECOMP_UI)
+#include "recomp_launcher.h"
+#endif
+#ifdef NESRECOMP_NET
+int nes_netplay_active(void);
+#endif
 
 static const CycHostExtras *s_extras;
 static bool s_extras_read;
@@ -96,6 +102,7 @@ void cyc_session_print_options(FILE *f)
 /* ---- mods ---- */
 
 static bool s_mods;
+static char s_mods_image[1024];   /* the image the selection was committed for */
 uint32_t cyc_session_mods_revision;   /* bumped when the mod selection is (re)activated */
 
 bool cyc_session_mods_init(const char *root, char *err, size_t err_len)
@@ -141,6 +148,7 @@ bool cyc_session_mods_start(const char *image_path, bool online, char *err, size
         return false;
     }
 #endif
+    snprintf(s_mods_image, sizeof(s_mods_image), "%s", image_path ? image_path : "");
     if (!(online?nes_mod_runtime_commit_netplay_c(image_path):nes_mod_runtime_commit_c(image_path))) {
         snprintf(err, err_len, "mods: %s", nes_mod_runtime_last_error_c());
         return false;
@@ -155,6 +163,46 @@ bool cyc_session_mods_start(const char *image_path, bool online, char *err, size
     (void)err;
     (void)err_len;
     return true;
+#endif
+}
+
+static void (*s_mods_changed)(void);
+void cyc_session_on_mods_changed(void (*callback)(void)) { s_mods_changed = callback; }
+
+bool cyc_mod_change_selection(const char *package, const char *feature, const char *option,
+                              const char *value, char *err, size_t cap)
+{
+    if (err && cap) err[0] = 0;
+#if NESRECOMP_ENABLE_MODS && defined(CYC_WITH_RECOMP_UI)
+#ifdef NESRECOMP_NET
+    /* Refused before feature_enable/commit could change the saved selection. */
+    if (nes_netplay_active()) {
+        if (err) snprintf(err, cap, "Mods cannot be changed during online play");
+        return false;
+    }
+#endif
+    const RecompLauncherCModProvider *p = (const RecompLauncherCModProvider *)cyc_session_mods_provider();
+    if (!p || !p->commit || !package || !feature || !value) {
+        if (err) snprintf(err, cap, "this program has no mod catalog");
+        return false;
+    }
+    int ok = option ? p->feature_set_option && p->feature_set_option(p->ctx, package, feature, option, value)
+                    : p->feature_enable && p->feature_enable(p->ctx, package, feature, strcmp(value, "0") != 0);
+    if (ok) ok = p->commit(p->ctx, s_mods_image[0] ? s_mods_image : NULL);
+    if (!ok) {
+        const char *why = p->last_error ? p->last_error(p->ctx) : NULL;
+        if (err) snprintf(err, cap, "%s", why && *why ? why : "the mod setting was not applied");
+        return false;
+    }
+    cyc_diagnostics_note("mod selection changed by the game: %s/%s %s=%s", package, feature,
+                         option ? option : "enabled", value);
+    cyc_session_mods_reapply();
+    if (s_mods_changed) s_mods_changed();
+    return true;
+#else
+    (void)package; (void)feature; (void)option; (void)value;
+    if (err) snprintf(err, cap, "this program has no mod catalog");
+    return false;
 #endif
 }
 

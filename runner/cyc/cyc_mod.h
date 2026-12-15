@@ -143,6 +143,11 @@ bool cyc_mod_set_prg_alias(uint8_t value, uint32_t bank8);
 /* Stock PRG length (before expansion) and current physical PRG length. */
 size_t cyc_mod_prg_base_size(void);
 size_t cyc_mod_prg_size(void);
+/* The byte the CPU would read at `address` ($8000-$FFFF) if the MMC3 PRG register value `bank`
+ * (an 8 KB bank number, alias values included) were mapped there: the physical image byte, then
+ * the read redirects and qualified overrides, as the bus applies them. -1 past the image. Lets a
+ * host renderer read stage data for banks that are not mapped right now. */
+int cyc_mod_prg_bank_read(uint8_t bank, uint16_t address);
 /* Whether this run has no window (--headless, --frames, QA routes): mods keep
  * their own files (saves) only when told a path explicitly. True until the
  * host has parsed its arguments. */
@@ -170,6 +175,86 @@ bool cyc_mod_ciram_upload(size_t offset, const uint8_t *bytes, size_t size);
  * values the program does not); no interrupt is polled during the cycle.
  * Refused (false, nothing done) inside isolated calls or for other addresses. */
 bool cyc_mod_io_write(uint16_t addr, uint8_t value);
+
+/* The player's mod selection changed by the running game itself (a title's own
+ * settings screen), as a runtime menu Mods row changes it: option NULL turns
+ * the feature on (value "1") or off ("0"); otherwise the feature's option gets
+ * value. The selection is committed for the running image (so it is saved as
+ * the launcher's would be) and the plugins activate again (reset callbacks
+ * first). Call between frames (a host frame_end callback), not from a hook
+ * site. False, with the reason in err, when the program has no mod catalog,
+ * during online play, or when the mod runtime refuses the change. */
+bool cyc_mod_change_selection(const char *package, const char *feature, const char *option,
+                              const char *value, char *err, size_t cap);
+/* The window's display settings, changed by the running game (a title's own
+ * options screen) as the runtime menu's Graphics rows change them. A set is
+ * queued: the window thread applies it before its next present and saves
+ * config.ini; get reports a queued value at once. Callable from frame_end or
+ * a hook site. A run without a window (headless) has none: get -1, set false.
+ * Display settings are local to this machine, so online play allows them. */
+enum {
+    CYC_MOD_VIDEO_FULLSCREEN,     /* 0 window, 1 borderless (desktop), 2 exclusive */
+    CYC_MOD_VIDEO_WINDOW_SCALE,   /* 1..8, used while windowed */
+    CYC_MOD_VIDEO_INTEGER_SCALE,  /* 0/1 */
+    CYC_MOD_VIDEO_FILTER,         /* 0 nearest, 1 linear, 2 sharp */
+    CYC_MOD_VIDEO_VSYNC,          /* 0/1 */
+    CYC_MOD_VIDEO_SETTINGS
+};
+int cyc_mod_video_get(int setting);
+bool cyc_mod_video_set(int setting, int value);
+/* The picture shader ([Display] Shader): "" none, else a path; a bundled
+ * preset may be named "assets/shaders/<file>" (resolved beside the program).
+ * get copies the current (or queued) path and returns false without a window.
+ * set returns false without a window or for a path too long; *live (may be
+ * NULL) says whether the running renderer can draw shaders (OpenGL): if not,
+ * the choice is saved and takes effect at the next launch. */
+bool cyc_mod_video_shader(char *out, size_t cap);
+bool cyc_mod_video_set_shader(const char *path, bool *live);
+/* The window host's side (cyc_sdl.c registers it once its window exists). */
+typedef struct {
+    int  (*get)(int setting);
+    bool (*set)(int setting, int value);
+    bool (*shader)(char *out, size_t cap);
+    bool (*set_shader)(const char *path, bool *live);
+} CycModVideoHost;
+void cyc_mod_set_video_host(const CycModVideoHost *host);
+/* The players' button bindings, read and changed by the running game (a title's
+ * own button-config screen) as the launcher's Controls page changes them. An
+ * action is a NES button 0-7 (A B Select Start Up Down Left Right, cyc_input.h
+ * order) or 8 + a game button (L R X Y Z). A binding is the cyc_input.h form:
+ * key = SDL scancode, pad = CYC_PAD_* encoding, 0 unbound.
+ * family: CYC_PAD_FAMILY_* of player 1's controller (as the runtime menu names
+ *   its buttons), -1 without a window.
+ * capture: the window listens for the next key, controller button or trigger
+ *   (after everything held when it starts is released) and binds it to the
+ *   action: the key binding for a key, the controller binding otherwise. An
+ *   action of the same player that had that key or button gets the old one
+ *   (a swap). Escape cancels. While listening, and until the bound input is
+ *   released, the game reads no buttons and no shortcut fires. config.ini is
+ *   saved. capture_poll: 0 listening (or still held), 1 a key bound, 2 a
+ *   controller input bound, -1 nothing pending / cancelled.
+ * reset: the player's buttons back to the defaults (the game's profile
+ *   included), saved. All callable from frame_end or a hook site; without a
+ *   window every call fails. Bindings are this machine's own: online play
+ *   allows them. */
+#define CYC_MOD_INPUT_ACTIONS 13
+int  cyc_mod_input_family(void);
+bool cyc_mod_input_binding(int player, int action, int *key, int *pad);
+bool cyc_mod_input_key_name(int key, char *out, size_t cap);
+bool cyc_mod_input_capture(int player, int action);
+int  cyc_mod_input_capture_poll(void);
+void cyc_mod_input_capture_cancel(void);
+bool cyc_mod_input_reset(int player);
+typedef struct {
+    int  (*family)(void);
+    bool (*binding)(int player, int action, int *key, int *pad);
+    bool (*key_name)(int key, char *out, size_t cap);
+    bool (*capture)(int player, int action);
+    int  (*capture_poll)(void);
+    void (*capture_cancel)(void);
+    bool (*reset)(int player);
+} CycModInputHost;
+void cyc_mod_set_input_host(const CycModInputHost *host);
 /* CPU writes to $2006 (completed address) and $2007 (address/value before the
  * write). Optional content-tool callback; suppressed during isolated calls.
  * The hook is host policy and is not serialized as machine state. */

@@ -681,6 +681,104 @@ static void apply_settings(void)
     rp_sdl2_set_linear(s_pres, picture_linear());
 }
 
+/* ---- display settings changed by the game (cyc_mod_video_*, cyc_mod.h) ----
+ * The game calls from the emulation thread; the window thread applies the
+ * queue in video_apply_queued() before its next present. */
+static SDL_SpinLock s_video_lock;
+static int  s_video_queued[CYC_MOD_VIDEO_SETTINGS];   /* -1 none */
+static bool s_video_shader_queued;
+static char s_video_shader[sizeof(s_set.shader_path)];
+static bool s_video_pending;
+
+static int video_current(int k)
+{
+    switch (k) {
+    case CYC_MOD_VIDEO_FULLSCREEN: return s_set.fullscreen;
+    case CYC_MOD_VIDEO_WINDOW_SCALE: return s_set.window_scale;
+    case CYC_MOD_VIDEO_INTEGER_SCALE: return s_set.integer_scale != 0;
+    case CYC_MOD_VIDEO_FILTER: return s_set.sharp_filter ? 2 : s_set.linear_filter ? 1 : 0;
+    case CYC_MOD_VIDEO_VSYNC: return s_set.vsync != 0;
+    }
+    return -1;
+}
+static int video_get(int k)
+{
+    SDL_AtomicLock(&s_video_lock);
+    int v = s_video_queued[k] >= 0 ? s_video_queued[k] : video_current(k);
+    SDL_AtomicUnlock(&s_video_lock);
+    return v;
+}
+static bool video_set(int k, int v)
+{
+    static const int lo[CYC_MOD_VIDEO_SETTINGS] = {0, 1, 0, 0, 0}, hi[CYC_MOD_VIDEO_SETTINGS] = {2, 8, 1, 2, 1};
+    if (v < lo[k] || v > hi[k]) return false;
+    SDL_AtomicLock(&s_video_lock);
+    s_video_queued[k] = v;
+    s_video_pending = true;
+    SDL_AtomicUnlock(&s_video_lock);
+    return true;
+}
+static bool video_shader(char *out, size_t cap)
+{
+    SDL_AtomicLock(&s_video_lock);
+    snprintf(out, cap, "%s", s_video_shader_queued ? s_video_shader : s_set.shader_path);
+    SDL_AtomicUnlock(&s_video_lock);
+    return true;
+}
+static bool video_shader_live(void)
+{
+    SDL_RendererInfo info = {0};
+    return s_ren && cyc_shader_available() && !SDL_GetRendererInfo(s_ren, &info) && info.name &&
+           !strcmp(info.name, "opengl");
+}
+static bool video_set_shader(const char *path, bool *live)
+{
+    if (strlen(path) >= sizeof(s_video_shader)) return false;
+    SDL_AtomicLock(&s_video_lock);
+    snprintf(s_video_shader, sizeof(s_video_shader), "%s", path);
+    s_video_shader_queued = true;
+    s_video_pending = true;
+    SDL_AtomicUnlock(&s_video_lock);
+    if (live) *live = !path[0] || video_shader_live();
+    return true;
+}
+static const CycModVideoHost s_video_host = { video_get, video_set, video_shader, video_set_shader };
+
+static void video_apply_queued(void)
+{
+    if (!s_video_pending) return;
+    int q[CYC_MOD_VIDEO_SETTINGS];
+    char shader[sizeof(s_video_shader)];
+    bool shader_queued;
+    SDL_AtomicLock(&s_video_lock);
+    memcpy(q, s_video_queued, sizeof q);
+    for (int k = 0; k < CYC_MOD_VIDEO_SETTINGS; ++k) s_video_queued[k] = -1;
+    shader_queued = s_video_shader_queued;
+    memcpy(shader, s_video_shader, sizeof shader);
+    s_video_shader_queued = false;
+    s_video_pending = false;
+    SDL_AtomicUnlock(&s_video_lock);
+    if (q[CYC_MOD_VIDEO_FULLSCREEN] >= 0) s_set.fullscreen = q[CYC_MOD_VIDEO_FULLSCREEN];
+    if (q[CYC_MOD_VIDEO_WINDOW_SCALE] >= 0) s_set.window_scale = q[CYC_MOD_VIDEO_WINDOW_SCALE];
+    if (q[CYC_MOD_VIDEO_INTEGER_SCALE] >= 0) s_set.integer_scale = q[CYC_MOD_VIDEO_INTEGER_SCALE];
+    if (q[CYC_MOD_VIDEO_FILTER] >= 0) {
+        s_set.linear_filter = q[CYC_MOD_VIDEO_FILTER] == 1;
+        s_set.sharp_filter = q[CYC_MOD_VIDEO_FILTER] == 2;
+    }
+    if (q[CYC_MOD_VIDEO_VSYNC] >= 0) s_set.vsync = q[CYC_MOD_VIDEO_VSYNC];   /* the loop applies it */
+    if (shader_queued && strcmp(shader, s_set.shader_path)) {
+        snprintf(s_set.shader_path, sizeof(s_set.shader_path), "%s", shader);
+        cyc_shader_destroy(s_shader, false);   /* the next present builds the new one */
+        s_shader = NULL;
+        s_shader_tried = false;
+    }
+    apply_settings();
+    save_settings();
+#ifdef CYC_WITH_RECOMP_UI
+    cyc_ui_menu_refresh();
+#endif
+}
+
 static bool ensure_texture(int w, int h)
 {
     if (s_pres && s_tex_ok && w == s_tex_w && h == s_tex_h) return true;
@@ -729,6 +827,36 @@ static void open_pads(void)
     fflush(stdout);
 }
 
+/* The family of player 1's controller, for the menu's button labels: the
+ * pad player 1 names, else the first one (a keyboard player 1 also plays on
+ * it). RECOMP_UI_PAD_GLYPHS=ps3|ps4|ps5|generic overrides detection. */
+static int menu_pad_family(void)
+{
+    const char *force = getenv("RECOMP_UI_PAD_GLYPHS");
+    if (force && *force) {
+        if (!strcmp(force, "ps3")) return CYC_PAD_FAMILY_PS3;
+        if (!strcmp(force, "ps4")) return CYC_PAD_FAMILY_PS4;
+        if (!strcmp(force, "ps5") || !strcmp(force, "ps")) return CYC_PAD_FAMILY_PS5;
+        if (!strcmp(force, "generic")) return CYC_PAD_FAMILY_GENERIC;
+    }
+    if (s_pad_count <= 0) return CYC_PAD_FAMILY_GENERIC;
+    int pick = 0;
+    if (s_set.bind.source[0] == 2 && s_set.bind.device[0][0])
+        for (int i = 0; i < s_pad_count; ++i)
+            if (!strcmp(s_pad_guid[i], s_set.bind.device[0])) { pick = i; break; }
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+    switch (SDL_GameControllerGetType(s_pads[pick])) {
+    case SDL_CONTROLLER_TYPE_PS3: return CYC_PAD_FAMILY_PS3;
+    case SDL_CONTROLLER_TYPE_PS4: return CYC_PAD_FAMILY_PS4;
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    case SDL_CONTROLLER_TYPE_PS5: return CYC_PAD_FAMILY_PS5;
+#endif
+    default: break;
+    }
+#endif
+    return CYC_PAD_FAMILY_GENERIC;
+}
+
 static void read_frame(CycInputFrame *f)
 {
     memset(f, 0, sizeof(*f));
@@ -753,6 +881,157 @@ static void read_frame(CycInputFrame *f)
             f->pad_axes[i][a] = SDL_GameControllerGetAxis(s_pads[i], (SDL_GameControllerAxis)a);
         f->pad_guid[i] = s_pad_guid[i];
     }
+}
+
+/* ---- button bindings changed by the game (cyc_mod_input_*, cyc_mod.h) ----
+ * The game calls from the emulation thread; capture_step() runs on the window
+ * thread once per loop with the polled devices and owns s_set.bind's changes. */
+enum { CAP_IDLE, CAP_RELEASE, CAP_LISTEN, CAP_HOLD };
+static SDL_SpinLock s_cap_lock;
+static int  s_cap_phase = CAP_IDLE, s_cap_player, s_cap_action;
+static int  s_cap_result = -1;              /* capture_poll's answer once idle */
+static int  s_cap_done;                     /* the answer while the input is still held */
+static int  s_cap_reset = -1;               /* a queued reset: the player */
+static bool s_cap_cancel;
+
+static CycBinding *bind_slot(CycBindings *b, int player, int action)
+{
+    if (player < 0 || player >= CYC_INPUT_PLAYERS || action < 0) return NULL;
+    if (action < CYC_INPUT_BUTTONS) return &b->button[player][action];
+    if (action - CYC_INPUT_BUTTONS < CYC_GAME_BUTTONS) return &b->game_button[player][action - CYC_INPUT_BUTTONS];
+    return NULL;
+}
+static int input_family(void) { return menu_pad_family(); }
+static bool input_binding(int player, int action, int *key, int *pad)
+{
+    SDL_AtomicLock(&s_cap_lock);
+    const CycBinding *b = bind_slot(&s_set.bind, player, action);
+    if (b) { *key = b->key; *pad = b->pad; }
+    SDL_AtomicUnlock(&s_cap_lock);
+    return b != NULL;
+}
+static bool input_key_name(int key, char *out, size_t cap)
+{
+    cyc_key_text(key, out, cap);
+    return true;
+}
+static bool input_capture(int player, int action)
+{
+    if (!bind_slot(&s_set.bind, player, action)) return false;
+    SDL_AtomicLock(&s_cap_lock);
+    s_cap_player = player;
+    s_cap_action = action;
+    s_cap_result = s_cap_done = -1;
+    s_cap_cancel = false;
+    s_cap_phase = CAP_RELEASE;
+    SDL_AtomicUnlock(&s_cap_lock);
+    return true;
+}
+static int input_capture_poll(void)
+{
+    SDL_AtomicLock(&s_cap_lock);
+    int r = s_cap_phase == CAP_IDLE ? s_cap_result : 0;
+    SDL_AtomicUnlock(&s_cap_lock);
+    return r;
+}
+static void input_capture_cancel(void)
+{
+    SDL_AtomicLock(&s_cap_lock);
+    if (s_cap_phase == CAP_RELEASE || s_cap_phase == CAP_LISTEN) s_cap_cancel = true;
+    SDL_AtomicUnlock(&s_cap_lock);
+}
+static bool input_reset(int player)
+{
+    if (player < 0 || player >= CYC_INPUT_PLAYERS) return false;
+    SDL_AtomicLock(&s_cap_lock);
+    s_cap_reset = player;
+    SDL_AtomicUnlock(&s_cap_lock);
+    return true;
+}
+static const CycModInputHost s_input_host = { input_family, input_binding, input_key_name, input_capture,
+                                              input_capture_poll, input_capture_cancel, input_reset };
+
+/* anything held: a key, a controller button or a trigger past half */
+static bool frame_any_held(const CycInputFrame *f)
+{
+    for (int i = 1; i < f->key_count; ++i) if (f->keys[i]) return true;
+    for (int i = 0; i < f->pad_count; ++i) {
+        if (f->pad_buttons[i]) return true;
+        if (f->pad_axes[i][SDL_CONTROLLER_AXIS_TRIGGERLEFT] > 16384 ||
+            f->pad_axes[i][SDL_CONTROLLER_AXIS_TRIGGERRIGHT] > 16384) return true;
+    }
+    return false;
+}
+/* the binding a newly held input makes: 1 a key (*v scancode), 2 a pad input (*v encoding), 0 none */
+static int frame_pick(const CycInputFrame *f, int *v)
+{
+    for (int i = 1; i < f->key_count; ++i) if (f->keys[i]) { *v = i; return 1; }
+    for (int i = 0; i < f->pad_count; ++i) {
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b)
+            if (f->pad_buttons[i] & (1u << b)) { *v = CYC_PAD_BUTTON(b); return 2; }
+        if (f->pad_axes[i][SDL_CONTROLLER_AXIS_TRIGGERLEFT] > 16384) { *v = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1); return 2; }
+        if (f->pad_axes[i][SDL_CONTROLLER_AXIS_TRIGGERRIGHT] > 16384) { *v = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1); return 2; }
+    }
+    return 0;
+}
+static void bindings_changed(void)
+{
+    save_settings();
+#ifdef CYC_WITH_RECOMP_UI
+    cyc_ui_menu_refresh();
+#endif
+}
+/* Once per window loop, after the actions are read: true while the game must read nothing. */
+static bool capture_step(const CycInputFrame *f, CycInputState *st)
+{
+    int reset;
+    SDL_AtomicLock(&s_cap_lock);
+    reset = s_cap_reset;
+    s_cap_reset = -1;
+    if (reset >= 0) {
+        CycBindings d;
+        cyc_bindings_default(&d);
+        if (s_extras) cyc_bindings_profile(&d, s_extras->input_profile);
+        memcpy(s_set.bind.button[reset], d.button[reset], sizeof d.button[reset]);
+        memcpy(s_set.bind.game_button[reset], d.game_button[reset], sizeof d.game_button[reset]);
+    }
+    int phase = s_cap_phase, kind = 0, v = 0;
+    bool cancel = s_cap_cancel && (phase == CAP_RELEASE || phase == CAP_LISTEN);
+    s_cap_cancel = false;
+    if (cancel || (phase == CAP_LISTEN && f->keys[SDL_SCANCODE_ESCAPE])) {
+        s_cap_done = -1;
+        phase = CAP_HOLD;     /* Escape (or the game's cancel) is released before input resumes */
+    } else if (phase == CAP_RELEASE) {
+        if (!frame_any_held(f)) phase = CAP_LISTEN;
+    } else if (phase == CAP_LISTEN && (kind = frame_pick(f, &v)) != 0) {
+        CycBinding *slot = bind_slot(&s_set.bind, s_cap_player, s_cap_action);
+        int old = kind == 1 ? slot->key : slot->pad;
+        for (int a = 0; a < CYC_MOD_INPUT_ACTIONS; ++a) {   /* the action that had it gets the old one */
+            CycBinding *o = bind_slot(&s_set.bind, s_cap_player, a);
+            if (!o || o == slot) continue;
+            if (kind == 1 && o->key == v) o->key = old;
+            if (kind == 2 && o->pad == v) o->pad = old;
+        }
+        if (kind == 1) slot->key = v; else slot->pad = v;
+        s_cap_done = kind;
+        phase = CAP_HOLD;
+    } else if (phase == CAP_HOLD && !frame_any_held(f)) {
+        phase = CAP_IDLE;
+        s_cap_result = s_cap_done;
+    }
+    s_cap_phase = phase;
+    SDL_AtomicUnlock(&s_cap_lock);
+    if (reset >= 0 || kind) {
+        if (kind) printf("[cyc input] game bound player %d action %d: %s %d\n", s_cap_player + 1, s_cap_action,
+                         kind == 1 ? "key" : "pad", v);
+        fflush(stdout);
+        bindings_changed();
+    }
+    if (phase == CAP_IDLE) return false;
+    memset(st->buttons, 0, sizeof st->buttons);
+    memset(st->game_buttons, 0, sizeof st->game_buttons);
+    memset(st->shortcut, 0, sizeof st->shortcut);
+    return true;
 }
 
 /* ---- --virtual-pad: an SDL virtual game controller on a schedule ---- */
@@ -2000,6 +2279,9 @@ int cyc_sdl_main(const char *title_in, int scale)
     /* From here a width request waits for the frame boundary; Fit follows
      * the drawable from the first frame. */
     cyc_video_window_ready();
+    for (int k = 0; k < CYC_MOD_VIDEO_SETTINGS; ++k) s_video_queued[k] = -1;
+    cyc_mod_set_video_host(&s_video_host);    /* the game's own options screen (cyc_mod.h) */
+    cyc_mod_set_input_host(&s_input_host);    /* and its button config */
     {
         int ow = 0, oh = 0;
         SDL_GetRendererOutputSize(s_ren, &ow, &oh);
@@ -2008,12 +2290,14 @@ int cyc_sdl_main(const char *title_in, int scale)
 #ifdef CYC_WITH_RECOMP_UI
     CycUiHost host = { &s_set, s_extras, s_fds, apply_settings, save_settings, request_quit, frames_done, now_ms, title,
                        save_state_slot, load_state_slot, cyc_session_mods_provider(), s_image, state_mods_changed };
+    cyc_session_on_mods_changed(cyc_state_ui_reset);   /* a game's own settings screen (cyc_mod.h) */
     char state_path[1200]; state_slot(state_path, sizeof(state_path));
     host.state_path = state_path;
     host.state_serialize = cyc_state_save;
     host.state_restore = restore_state_blob;
     host.states_available = states_available;
     host.frame_seconds = cyc_host_frame_seconds();
+    host.pad_family = menu_pad_family;
     cyc_state_ui_configure(s_set.rewind_enabled, s_set.rewind_depth, s_set.rewind_interval);
     s_have_menu = cyc_ui_init(s_win, s_ren, &host);
 #endif
@@ -2172,6 +2456,7 @@ int cyc_sdl_main(const char *title_in, int scale)
                 if (s_game_hold[p][b]) st.game_buttons[p] |= 1u << b;
         for (int i = 0; i < CYC_SC_COUNT; ++i)
             if (s_sc_hold[i]) st.shortcut[i] = true;
+        capture_step(&in, &st);   /* the game's button config listening (cyc_mod_input_capture) */
         bool edge[CYC_SC_COUNT];
         for (int i = 0; i < CYC_SC_COUNT; ++i) {
             edge[i] = st.shortcut[i] && !prev[i];
@@ -2191,6 +2476,7 @@ int cyc_sdl_main(const char *title_in, int scale)
             apply_settings();
             save_settings();
         }
+        video_apply_queued();   /* the game's own display choices (cyc_mod_video_*) */
 #ifdef CYC_WITH_RECOMP_UI
         if (s_have_menu && (edge[CYC_SC_STATE_MENU] || edge[CYC_SC_REWIND])) {
             int pw, ph; const uint32_t *pic = state_picture(&pw, &ph);

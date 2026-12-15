@@ -15,3 +15,44 @@ Only PPU ($2000-$3FFF) and cartridge register ($8000-$FFFF) space is accepted:
 RAM / work RAM keep the write-watch path of cyc_mod_poke, and APU/DMA side
 effects ($4014 stalls) are outside the API's purpose. Refused in isolated calls
 (no clock runs there).
+
+[cyc_mod_change_selection]
+Ghidra: not applicable (engine API, no hardware behavior).
+Rationale: a title's own in-game settings screen (Mega Man NES Remix's OPTIONS
+on the title) changes the same mod selection the launcher's Mods page and the
+runtime menu's Mods rows change. It runs exactly the runtime menu's path:
+the launcher provider's feature_enable / feature_set_option, its commit for
+the image the session committed at start (which persists the selection), then
+cyc_session_mods_reapply (reset callbacks, plugins; the replay records it)
+and the window's rewind-history reset. Online play is refused before anything
+is written, as tcp mod_feature does. The caller runs it between frames
+(frame_end), never mid-instruction at a hook site, because activation
+callbacks may reconfigure the machine (extra scanlines, video width).
+
+[cyc_mod_video_get / cyc_mod_video_set / cyc_mod_video_shader / cyc_mod_video_set_shader]
+Ghidra: not applicable (engine API, no hardware behavior).
+Rationale: a title's own options screen (Mega Man NES Remix's OPTIONS, VIDEO
+page) changes the window's display settings the runtime menu's Graphics rows
+and the launcher's Display page change: fullscreen, window scale, integer
+scale, scaling filter, VSync and the picture shader. Mod code runs on the
+emulation thread while SDL window calls belong to the window thread, so a set
+only queues the value (a spin lock guards the queue); the window loop applies
+it before its next present (apply_settings, the shader rebuilt on the next
+draw) and saves config.ini, as the menu does. Nothing here is machine state:
+no hashes, savestates or replays change, and online play allows it (each
+player's display is their own). Headless runs register no host.
+
+[cyc_mod_input_family / _binding / _key_name / _capture / _capture_poll / _capture_cancel / _reset]
+Ghidra: not applicable (engine API, no hardware behavior).
+Rationale: a title's own button-config screen (Mega Man NES Remix's OPTIONS,
+CONTROLS page) reads and changes the same bindings (config.ini [Input]) the
+launcher's Controls page edits, and names a PlayStation pad's buttons as the
+runtime menu does (family). Bindings belong to the window thread, so a capture
+only arms a request (spin lock); the window loop watches the polled devices,
+first waits for every key/button held at arming to be released, then takes the
+first new key, controller button or trigger (> half travel), swaps it with the
+same player's action that had it, saves config.ini, and keeps the game's input
+and shortcuts silent until the bound input is released (so the press neither
+reaches the game nor opens the menu). Escape cancels. Nothing here is machine
+state: hashes, savestates and replays do not change, and online play allows it.
+Headless runs register no host.

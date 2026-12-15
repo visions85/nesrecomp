@@ -53,6 +53,9 @@ bool cyc_session_mods_start(const char *image_path, bool online, char *err, size
 /* Activate the committed plugins again after the selection changed in the
  * running game (the runtime menu's Mods rows). */
 void cyc_session_mods_reapply(void);
+/* Called after cyc_mod_change_selection applied a change (the window's
+ * rewind history is cleared, as for the runtime menu's Mods rows). */
+void cyc_session_on_mods_changed(void (*callback)(void));
 
 /* Prepare game options before offering a lobby configuration. Repeated calls
  * before the same boot are harmless; start also calls this for offline play. */

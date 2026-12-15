@@ -121,6 +121,21 @@ bool cyc_pad_parse(const char *text, int *binding);
 /* A short label for toasts and the bar: "D", "LB", "RT", "BACK+START". */
 void cyc_binding_hint(const CycBinding *b, char *out, size_t n);
 
+/* Controller families for menu labels. A PlayStation family names the pad
+ * part the PlayStation way (L1, R2, OPTIONS, SHARE) and writes the face
+ * buttons as the bytes below, which recomp-ui's menu draws as the cross,
+ * circle, square and triangle shapes. Only for text that menu draws. */
+#define CYC_PAD_FAMILY_GENERIC 0
+#define CYC_PAD_FAMILY_PS3     3
+#define CYC_PAD_FAMILY_PS4     4
+#define CYC_PAD_FAMILY_PS5     5
+#define CYC_PAD_FAMILY_IS_PS(f) ((f) >= CYC_PAD_FAMILY_PS3 && (f) <= CYC_PAD_FAMILY_PS5)
+#define CYC_GLYPH_CROSS    "\x01"
+#define CYC_GLYPH_CIRCLE   "\x02"
+#define CYC_GLYPH_SQUARE   "\x03"
+#define CYC_GLYPH_TRIANGLE "\x04"
+void cyc_binding_hint_family(const CycBinding *b, int family, char *out, size_t n);
+
 /* One frame of device state. */
 typedef struct {
     const uint8_t *keys;                       /* SDL_GetKeyboardState */

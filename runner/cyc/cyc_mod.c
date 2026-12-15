@@ -313,9 +313,70 @@ bool cyc_mod_set_prg_alias(uint8_t value, uint32_t bank8) {
 }
 size_t cyc_mod_prg_base_size(void) { return hw_cart.prg_base_len ? hw_cart.prg_base_len : hw_cart.prg_len; }
 size_t cyc_mod_prg_size(void) { return hw_cart.prg_len; }
+int cyc_mod_prg_bank_read(uint8_t bank, uint16_t address)
+{
+    if (!hw_cart.prg || address < 0x8000) return -1;
+    unsigned base = hw_cart.prg_base_len / 0x2000u, phys = bank;
+    if (hw_cart.mapper == 4 && base && bank >= base) phys = hw_cart.prg_alias[bank];
+    uint32_t offset = phys * 0x2000u + (address & 0x1FFFu);
+    if (offset >= hw_cart.prg_len) return -1;
+    uint8_t value = hw_cart.prg[offset];
+    for (unsigned i = 0; i < redirect_count; i++)
+        if (offset - redirects[i].offset < redirects[i].len) { value = hw_cart.prg[redirects[i].src + (offset - redirects[i].offset)]; break; }
+    const CycModReadOverride *t = cyc_mod_rom_read_overrides;
+    for (unsigned i = 0, n = t ? cyc_mod_rom_read_override_count() : 0; i < n; i++)
+        if (t[i].qualified ? offset == t[i].prg_offset && value == t[i].compare : t[i].addr == address) return t[i].value;
+    return value;
+}
 static bool s_mod_headless = true;
 bool cyc_mod_headless(void) { return s_mod_headless; }
 void cyc_mod_set_headless(bool headless) { s_mod_headless = headless; }
+
+static const CycModVideoHost *s_mod_video;
+void cyc_mod_set_video_host(const CycModVideoHost *host) { s_mod_video = host; }
+int cyc_mod_video_get(int setting)
+{
+    return s_mod_video && s_mod_video->get && setting >= 0 && setting < CYC_MOD_VIDEO_SETTINGS
+        ? s_mod_video->get(setting) : -1;
+}
+bool cyc_mod_video_set(int setting, int value)
+{
+    return s_mod_video && s_mod_video->set && setting >= 0 && setting < CYC_MOD_VIDEO_SETTINGS &&
+           s_mod_video->set(setting, value);
+}
+bool cyc_mod_video_shader(char *out, size_t cap)
+{
+    if (out && cap) out[0] = 0;
+    return s_mod_video && s_mod_video->shader && out && cap && s_mod_video->shader(out, cap);
+}
+bool cyc_mod_video_set_shader(const char *path, bool *live)
+{
+    if (live) *live = false;
+    return s_mod_video && s_mod_video->set_shader && path && s_mod_video->set_shader(path, live);
+}
+static const CycModInputHost *s_mod_input;
+void cyc_mod_set_input_host(const CycModInputHost *host) { s_mod_input = host; }
+int cyc_mod_input_family(void) { return s_mod_input && s_mod_input->family ? s_mod_input->family() : -1; }
+bool cyc_mod_input_binding(int player, int action, int *key, int *pad)
+{
+    if (key) *key = 0;
+    if (pad) *pad = 0;
+    return s_mod_input && s_mod_input->binding && action >= 0 && action < CYC_MOD_INPUT_ACTIONS &&
+           s_mod_input->binding(player, action, key, pad);
+}
+bool cyc_mod_input_key_name(int key, char *out, size_t cap)
+{
+    if (out && cap) out[0] = 0;
+    return s_mod_input && s_mod_input->key_name && out && cap && s_mod_input->key_name(key, out, cap);
+}
+bool cyc_mod_input_capture(int player, int action)
+{
+    return s_mod_input && s_mod_input->capture && action >= 0 && action < CYC_MOD_INPUT_ACTIONS &&
+           s_mod_input->capture(player, action);
+}
+int cyc_mod_input_capture_poll(void) { return s_mod_input && s_mod_input->capture_poll ? s_mod_input->capture_poll() : -1; }
+void cyc_mod_input_capture_cancel(void) { if (s_mod_input && s_mod_input->capture_cancel) s_mod_input->capture_cancel(); }
+bool cyc_mod_input_reset(int player) { return s_mod_input && s_mod_input->reset && s_mod_input->reset(player); }
 void cyc_mod_set_apu_audio_mute(uint8_t mask) { apu_set_audio_mute(mask); }
 
 bool cyc_mod_chr_poke(uint16_t addr, uint8_t value) {

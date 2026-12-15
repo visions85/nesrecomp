@@ -57,6 +57,7 @@ typedef struct CycUiHost {
     bool (*state_restore)(const uint8_t *data, size_t len, char *err, size_t cap);
     bool (*states_available)(void);       /* false during an online session */
     double frame_seconds;                /* NTSC/PAL history timestamps */
+    int (*pad_family)(void);             /* player 1's controller, CYC_PAD_FAMILY_* (NULL: generic) */
 } CycUiHost;
 
 /* The launcher, before the image loads. `settings` is edited in place; on
@@ -83,6 +84,8 @@ void cyc_ui_shutdown(void);
 void cyc_ui_process_event(const union SDL_Event *ev);   /* ImGui's view of every event */
 bool cyc_ui_menu_open(void);
 void cyc_ui_toggle_menu(void);
+/* Re-read the settings the menu shows (they changed outside it). */
+void cyc_ui_menu_refresh(void);
 bool cyc_ui_open_states(bool rewind);     /* replaces the ordinary runtime menu */
 /* Menu navigation (RecompRuntimeUiInput values). */
 void cyc_ui_nav(int input, bool repeat);
