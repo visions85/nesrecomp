@@ -33,6 +33,9 @@ extern "C" {
 /* NES_VIDEO_STOCK .. NES_VIDEO_FIT (nes_video_geometry.h). Idempotent. */
 void cyc_video_set_mode(int mode);
 int  cyc_video_mode(void);
+/* [Display] CropLeft as it applies now: the setting, forced off while the
+ * picture is widened (any mode but NES_VIDEO_STOCK: widescreen is on). */
+bool cyc_video_crop_left(bool setting);
 /* A fixed width (symmetric margins, even, 256..864), leaving the mode stock. */
 void cyc_video_request_width(int width);
 

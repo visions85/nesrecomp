@@ -8,6 +8,7 @@
 #include "cyc_ui.h"
 #include "cyc_state_ui.h"
 #include "cyc_settings.h"
+#include "cyc_video.h"
 
 #include "cyc_core.h"
 #include "cyc_disk_action.h"
@@ -319,6 +320,7 @@ static int get_value(void *ctx, const RecompRuntimeUiItem *it, int *out)
     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) *out = s->integer_scale;
     else if (is_key(it, "cyc.scaling_filter")) *out = s->sharp_filter ? 2 : s->linear_filter ? 1 : 0;
     else if (is_key(it, "cyc.vsync")) *out = s->vsync;
+    else if (is_key(it, "cyc.crop_left")) *out = cyc_video_crop_left(s->crop_left != 0);   /* off in widescreen */
 #ifdef NESRECOMP_CYCLE_HDPACK
     else if (is_key(it, "cyc.hd.resolution")) *out = s->hd_resolution;
 #endif
@@ -368,6 +370,7 @@ static int set_value(void *ctx, const RecompRuntimeUiItem *it, int v)
     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) s->integer_scale = v != 0;
     else if (is_key(it, "cyc.scaling_filter")) { s->linear_filter = v == 1; s->sharp_filter = v == 2; }
     else if (is_key(it, "cyc.vsync")) s->vsync = v != 0;   /* the window loop applies it each frame */
+    else if (is_key(it, "cyc.crop_left")) s->crop_left = v != 0;   /* the next present */
 #ifdef NESRECOMP_CYCLE_HDPACK
     else if (is_key(it, "cyc.hd.resolution")) {
         size_t i;
@@ -498,6 +501,7 @@ static int is_enabled(void *ctx, const RecompRuntimeUiItem *it)
         return !nes_fds_hle_plan_denied(p, ax) || *nes_fds_hle_ask_axis(&s_host.settings->fds_hle, ax) > 0;
     }
     if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) return s_host.settings->fullscreen == 0;
+    if (is_key(it, "cyc.crop_left")) return cyc_video_crop_left(true);   /* forced off in widescreen */
     if (mod_row(it)) return mod_enabled(mod_row(it));
     if (game_row(it) && x && x->menu_callbacks && x->menu_callbacks->is_enabled)
         return x->menu_callbacks->is_enabled(x->menu_callbacks->context, it);
@@ -531,6 +535,10 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
     add("cyc.vsync", "Graphics", "VSync",
         "Wait for the display before each picture: no tearing. Not needed with FreeSync / G-Sync below the "
         "monitor's top rate. Never slows the game (fast-forward skips it).",
+        RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+    add("cyc.crop_left", "Graphics", "Crop left 8 px",
+        "Black out the picture's left 8 columns, as the console's own left-column clip does. "
+        "Forced off while widescreen is on.",
         RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
 #ifdef NESRECOMP_CYCLE_HDPACK
     add("cyc.hd.resolution", "Graphics", "HD resolution",

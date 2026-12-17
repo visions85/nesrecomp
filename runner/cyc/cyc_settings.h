@@ -11,6 +11,8 @@
  *   [Display]  SharpFilter: 1 scales with sharp-bilinear (recomp-presentation-core:
  *              whole-pixel prescale, then a linear finish) instead of
  *              LinearFilter's nearest/linear choice; recomp-ui's key
+ *   [Display]  CropLeft: 1 blacks the left 8 columns of the native-width picture
+ *              (what the NES's own left-column clip shows), presentation only
  *   [Display]  HDResolution: 0 uses the pack resolution; otherwise 1/2/4/8/16/32/64
  *   [FDS]      one key per HLE axis (common/nes_fds_hle.h nes_fds_hle_axes():
  *              AutoSwap, FastLoad, ...): on, off or default (game.toml decides);
@@ -42,6 +44,7 @@ typedef struct CycSettings {
     int  sharp_filter;      /* bool; wins over linear_filter */
     char shader_path[512];  /* [Display] Shader; empty uses SDL sampling */
     int  vsync;             /* bool: sync presents to the display refresh */
+    int  crop_left;         /* bool: [Display] CropLeft, black the native picture's left 8 columns */
     int  audio_enabled;     /* bool */
     int  volume;            /* 0..100 */
     int  skip_launcher;     /* bool */

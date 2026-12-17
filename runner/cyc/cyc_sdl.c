@@ -698,6 +698,7 @@ static int video_current(int k)
     case CYC_MOD_VIDEO_INTEGER_SCALE: return s_set.integer_scale != 0;
     case CYC_MOD_VIDEO_FILTER: return s_set.sharp_filter ? 2 : s_set.linear_filter ? 1 : 0;
     case CYC_MOD_VIDEO_VSYNC: return s_set.vsync != 0;
+    case CYC_MOD_VIDEO_CROP_LEFT: return cyc_video_crop_left(s_set.crop_left != 0);   /* off in widescreen */
     }
     return -1;
 }
@@ -710,8 +711,9 @@ static int video_get(int k)
 }
 static bool video_set(int k, int v)
 {
-    static const int lo[CYC_MOD_VIDEO_SETTINGS] = {0, 1, 0, 0, 0}, hi[CYC_MOD_VIDEO_SETTINGS] = {2, 8, 1, 2, 1};
+    static const int lo[CYC_MOD_VIDEO_SETTINGS] = {0, 1, 0, 0, 0, 0}, hi[CYC_MOD_VIDEO_SETTINGS] = {2, 8, 1, 2, 1, 1};
     if (v < lo[k] || v > hi[k]) return false;
+    if (k == CYC_MOD_VIDEO_CROP_LEFT && !cyc_video_crop_left(true)) return false;   /* forced off in widescreen */
     SDL_AtomicLock(&s_video_lock);
     s_video_queued[k] = v;
     s_video_pending = true;
@@ -766,6 +768,7 @@ static void video_apply_queued(void)
         s_set.sharp_filter = q[CYC_MOD_VIDEO_FILTER] == 2;
     }
     if (q[CYC_MOD_VIDEO_VSYNC] >= 0) s_set.vsync = q[CYC_MOD_VIDEO_VSYNC];   /* the loop applies it */
+    if (q[CYC_MOD_VIDEO_CROP_LEFT] >= 0) s_set.crop_left = q[CYC_MOD_VIDEO_CROP_LEFT];   /* the next present */
     if (shader_queued && strcmp(shader, s_set.shader_path)) {
         snprintf(s_set.shader_path, sizeof(s_set.shader_path), "%s", shader);
         cyc_shader_destroy(s_shader, false);   /* the next present builds the new one */
@@ -1914,6 +1917,32 @@ static void present_shot(long frame)
 static bool s_emu_frame_active;
 static CycZapperState s_present_zapper;
 
+/* [Display] CropLeft: a copy of the picture with its left 8 native columns
+ * black, as the NES's own left-column clip draws them. Only a native-width
+ * picture (256 columns at any whole scale), and never in widescreen
+ * (cyc_video_crop_left: even at Fit, where the picture can be 256 wide); a
+ * wider one (a game compositor) is left alone too, since its left edge is
+ * not the console's.
+ * Presentation only: the machine, hashes and save states never see it. */
+static const uint32_t *crop_left(const uint32_t *pic, int w, int h)
+{
+    static uint32_t *buf;
+    static size_t buf_len;
+    if (h < 240 || h % 240 || w != 256 * (h / 240)) return pic;
+    size_t need = (size_t)w * (size_t)h;
+    if (need > buf_len) {
+        free(buf);
+        buf = (uint32_t *)malloc(need * 4);
+        buf_len = buf ? need : 0;
+        if (!buf) return pic;
+    }
+    if (pic != buf) memcpy(buf, pic, need * 4);
+    int cols = 8 * (h / 240);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < cols; ++x) buf[(size_t)y * w + x] = 0xFF000000u;
+    return buf;
+}
+
 static void show(bool loading, const char *toast_title, const char *toast_body)
 {
     int w, h;
@@ -1973,6 +2002,7 @@ static void show(bool loading, const char *toast_title, const char *toast_body)
     (void)toast_title;
     (void)toast_body;
 #endif
+    if (!gpu_texture && cyc_video_crop_left(s_set.crop_left != 0)) pic = crop_left(pic, w, h);
     if(!gpu_texture)rp_sdl2_upload(s_pres, pic, w * 4);
     SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);
     SDL_RenderClear(s_ren);

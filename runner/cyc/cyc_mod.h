@@ -198,6 +198,7 @@ enum {
     CYC_MOD_VIDEO_INTEGER_SCALE,  /* 0/1 */
     CYC_MOD_VIDEO_FILTER,         /* 0 nearest, 1 linear, 2 sharp */
     CYC_MOD_VIDEO_VSYNC,          /* 0/1 */
+    CYC_MOD_VIDEO_CROP_LEFT,      /* 0/1: black the native picture's left 8 columns */
     CYC_MOD_VIDEO_SETTINGS
 };
 int cyc_mod_video_get(int setting);

@@ -38,7 +38,13 @@ scale, scaling filter, VSync and the picture shader. Mod code runs on the
 emulation thread while SDL window calls belong to the window thread, so a set
 only queues the value (a spin lock guards the queue); the window loop applies
 it before its next present (apply_settings, the shader rebuilt on the next
-draw) and saves config.ini, as the menu does. Nothing here is machine state:
+draw) and saves config.ini, as the menu does. CYC_MOD_VIDEO_CROP_LEFT
+([Display] CropLeft) blacks the left 8 columns of a native-width picture just
+before upload (cyc_sdl.c crop_left), for a player who wants the console's
+left-column clip on games that leave it off; wider pictures are left alone.
+Widescreen forces it off (cyc_video_crop_left: any mode but stock), even at
+Fit where the picture can still be 256 wide: get reports 0, set is refused,
+and the saved preference returns when widescreen is turned off. Nothing here is machine state:
 no hashes, savestates or replays change, and online play allows it (each
 player's display is their own). Headless runs register no host.
 

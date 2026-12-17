@@ -186,6 +186,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
                 if (length >= sizeof s->shader_path) bad = true;
                 else memcpy(s->shader_path, val, length + 1);
             }
+            else if (eq_ci(key, "CropLeft")) bad = !parse_int(val, &v) || (s->crop_left = v != 0, 0);
             else if (eq_ci(key, "VSync")) bad = !parse_int(val, &v) || (s->vsync = v != 0, 0);
             else if (eq_ci(key, "HdPackEnabled")) bad = !parse_int(val, &v) || (s->hdpack_enabled = v != 0, 0);
             else if (eq_ci(key, "HdPackDir")) snprintf(s->hdpack_dir,sizeof s->hdpack_dir,"%s",val);
@@ -285,8 +286,9 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
     if (!f) return false;
     fprintf(f, "# NESRecomp cycle-backend settings: the launcher, the in-game menu and the\n"
                "# window write this file. Keys are SDL key and controller names.\n");
-    fprintf(f, "[Display]\nWindowScale = %d\nFullscreen = %d\nIntegerScale = %d\nLinearFilter = %d\nSharpFilter = %d\nVSync = %d\n",
-            s->window_scale, s->fullscreen, s->integer_scale, s->linear_filter, s->sharp_filter, s->vsync);
+    fprintf(f, "[Display]\nWindowScale = %d\nFullscreen = %d\nIntegerScale = %d\nLinearFilter = %d\nSharpFilter = %d\nVSync = %d\nCropLeft = %d\n",
+            s->window_scale, s->fullscreen, s->integer_scale, s->linear_filter, s->sharp_filter, s->vsync,
+            s->crop_left);
     if (s->shader_path[0]) fprintf(f, "Shader = %s\n", s->shader_path);
     fprintf(f,"HdPackEnabled = %d\nHdPackDir = %s\n",s->hdpack_enabled,s->hdpack_dir);
 #ifdef NESRECOMP_CYCLE_HDPACK

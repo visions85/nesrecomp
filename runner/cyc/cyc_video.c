@@ -94,3 +94,8 @@ bool cyc_video_apply_pending(void)
     commit(s_pending_width);
     return s_width != before;
 }
+
+bool cyc_video_crop_left(bool setting)
+{
+    return setting && cyc_video_mode() == NES_VIDEO_STOCK;
+}
