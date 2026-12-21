@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-#define NES_MOD_MAX_FUNCTION_HOOKS 256
+#define NES_MOD_MAX_FUNCTION_HOOKS 1024
 
 typedef struct {
     const char                 *id;

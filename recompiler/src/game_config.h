@@ -96,7 +96,7 @@ typedef struct {
 } ExtraFunc;
 
 /* [[mod_function_hook]] id and content key (see GameConfig). */
-#define GAME_CFG_MAX_MOD_HOOK_KEYS 256
+#define GAME_CFG_MAX_MOD_HOOK_KEYS 1024
 #define GAME_CFG_MOD_HOOK_BYTES     16
 typedef struct {
     char     id[64];                         /* "" = none */
