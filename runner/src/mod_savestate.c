@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-#define NES_MOD_MAX_SAVESTATE_HOOKS 64   /* the MM6 crossover registers more than 32 records */
+#define NES_MOD_MAX_SAVESTATE_HOOKS 128  /* the MM6 crossover registers more than 64 records */
 #define NES_MOD_SAVESTATE_ID_CAP 64  /* 63 chars + NUL, matches the on-disk id field */
 
 typedef struct {
