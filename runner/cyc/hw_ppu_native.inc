@@ -609,7 +609,10 @@ static void pn_span(unsigned r, unsigned d0, unsigned d1, uint64_t ls)
     }
     bool draw = hw_ppu_raster.on;
     if (phys < 240) {
-        if (draw && d0 <= 1 && d1 > 1) capture_line((int)phys);
+        /* Also for a frame nobody sees: a mod can read the lines
+         * (cyc_frame_lines) into its own state, and a frame played again
+         * unseen has to leave the same there as the drawn one did. */
+        if (d0 <= 1 && d1 > 1) capture_line((int)phys);
         if (pn_fetching()) pn_render_span(phys, d0, d1, ls, false, draw);
         unsigned xa = d0 ? d0 - 1 : 0, xb = d1 > 257 ? 256 : d1 ? d1 - 1 : 0;
         if (xa < xb) {
@@ -1214,6 +1217,12 @@ void ppu_write(uint16_t addr, uint8_t value)
     default:
         break;
     }
+    /* An isolated call has no clock to bring a delayed write in: $2006's
+     * address (and $2001, $2005) counts at once, or the $2007 writes after it
+     * go to the address of before. The snapshot restores all of it. */
+    if (hw_isolated)
+        for (unsigned k = 0; k < PN_LANDS; ++k)
+            if (ppu.nat.land_at[k] != PN_NEVER) pn_land(k);
     ppu_native_deadline = 0;
 }
 

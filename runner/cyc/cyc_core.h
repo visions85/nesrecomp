@@ -208,7 +208,8 @@ void cyc_picture_unobserved(unsigned source, bool unobserved);
  * in effect (bit 3 sprite pattern table, bit 4 background table, bit 5 8x16
  * sprites) and mask the $2001 bits (1 greyscale, 2 background in the left 8
  * pixels, 4 sprites there, 8 background, 16 sprites, emphasis in bits 5-7).
- * Observation only: recording it changes nothing the machine does. */
+ * Observation only: recording it changes nothing the machine does. Recorded
+ * for a picture nobody will see as well. */
 typedef struct {
     uint16_t v;
     uint8_t  fine_x, ctrl, mask, pad;

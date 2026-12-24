@@ -150,7 +150,8 @@ static int load_background(const uint8_t *in,int length) {
 }
 void cyc_render_capture_background(bool enabled) {
     if(enabled&&!background_registered){
-        if(!nes_mod_register_savestate_hook("cyc.background",save_background,load_background)||
+        /* a presentation record: frames nobody sees (a rollback replay) do not draw it, so two peers may differ in it */
+        if(!nes_mod_register_presentation_savestate_hook("cyc.background",save_background,load_background)||
            !nes_mod_register_savestate_validator("cyc.background",validate_background)) {
             fprintf(stderr,"[cyc presentation] cannot register background state\n");abort();
         }

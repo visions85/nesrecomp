@@ -44,6 +44,11 @@ void nes_rb_log_bridge(void);   /* main_runner.c */
  * screen ignores -- an episode it opened there would replay nothing visible. */
 #define RB_INJECT_BITS 0x0090u
 
+/* How far back a correction can reach, in ticks. With the ring's own 40 a peer that corrects
+ * all the time falls behind it: "correction LOST ... no snapshot reaches it any more", and
+ * the two play different games from there on. 120 costs memory only until it is needed. */
+#define RB_SNAP_DEPTH 120
+
 /* Live digests (state after tick t) for replays_changed. */
 #define RB_LIVE_RING 512
 
@@ -383,7 +388,7 @@ int nes_netplay_rb_start(void)
      * tick is ~170 KB for SMB with its mod records, so the default 40 slots
      * is ~7 MB. */
     g_rb.snap_depth = (uint32_t)rb_env_int("NES_RB_SNAP_DEPTH", "RNET_RB_SNAP_DEPTH",
-                                           (int)RBE_SNAP_RING_DEFAULT_DEPTH, 16, 240);
+                                           RB_SNAP_DEPTH, 16, 240);
     g_rb.snaps = rbe_snap_ring_create(g_rb.snap_depth);
     if (!g_rb.snaps)
         return 0;

@@ -164,6 +164,9 @@ static NesNetplayResimFn g_resim_hook;
 
 void nes_netplay_set_publish_hook(NesNetplayPublishFn fn) { g_publish_hook = fn; }
 void nes_netplay_set_resim_hook(NesNetplayResimFn fn) { g_resim_hook = fn; }
+static NesNetplayGameDataGet s_game_data_get;
+static NesNetplayGameDataSet s_game_data_set;
+void nes_netplay_set_game_data(NesNetplayGameDataGet get, NesNetplayGameDataSet set) { s_game_data_get = get; s_game_data_set = set; }
 
 void nes_netplay_set_pending_config(const NesNetplayConfig *c)
 {
@@ -613,7 +616,7 @@ static int bootstrap_apply(const uint8_t *p,size_t n) {
     uint32_t mask=g_np.occupied_mask?g_np.occupied_mask:(1u<<g_np.slot_count)-1u;
     if(get32(p+16)!=mask)return 0;
     uint32_t config_len=get32(p+24),storage_len=get32(p+28);
-    if(config_len<2||config_len>sizeof g_np.session_text||n!=448u+config_len+storage_len||p[448+config_len-1]||
+    if(config_len<2||config_len>sizeof g_np.session_text||storage_len>n||n<448u+config_len+storage_len||p[448+config_len-1]||
        memchr(p+448,0,config_len-1))return 0;
     uint8_t hash[32];nes_netplay_profile_identity((const char *)p+448,selected,hash);if(memcmp(hash,p+32,32))return 0;
     for(int seat=0;seat<g_np.slot_count;seat++)if(mask&(1u<<seat)) {
@@ -646,6 +649,15 @@ static int bootstrap_apply(const uint8_t *p,size_t n) {
                             "(its plugin should call nes_mod_register_local_only_plugin to be left out online)\n",local);
 #endif
     if(storage_len&&!np_sram_load(p+448+config_len,storage_len))return 0;
+    size_t at=448u+config_len+storage_len;             /* the rest: the game's own data */
+    if(s_game_data_set) {
+        char refused[96]="";
+        if(!s_game_data_set(p+at,(int)(n-at),refused,sizeof refused)) {
+            fprintf(stderr,"nes_netplay: host game data unavailable: %s\n",refused);
+            if(refused[0])np_set_error(refused);
+            return 0;
+        }
+    } else if(n!=at)return 0;
     if(!cyc_apu_operation_select((selected&~NES_NET_CAP_NATIVE_WAIT)==nes_netplay_apu_profile(portable_profile()))||
        !cyc_native_wait_select((selected&NES_NET_CAP_NATIVE_WAIT)!=0))return 0;
     char identity[65];for(unsigned i=0;i<32;i++)snprintf(identity+2*i,3,"%02x",hash[i]);
@@ -688,13 +700,17 @@ static int np_sram_barrier_step(void) {
         unsigned selected=nes_netplay_profile_choose(portable_profile(),common);
         if(!selected){np_set_error("common_profile_unavailable");return -1;}
         size_t storage_len=0;const uint8_t *storage=g_np.sram_needed?np_sram(&storage_len):NULL;
-        size_t config_len=strlen(g_np.session_text)+1,total=448+config_len+storage_len;
-        if((g_np.sram_needed&&!storage)||config_len>512){np_set_error("bootstrap_storage");return -1;}
-        free(g_np.boot_blob);g_np.boot_blob=(uint8_t *)calloc(1,total);if(!g_np.boot_blob)return -1;
+        uint8_t *game=s_game_data_get?(uint8_t *)malloc(NES_NETPLAY_GAME_DATA_CAP):NULL;
+        int game_len=game?s_game_data_get(game,NES_NETPLAY_GAME_DATA_CAP):s_game_data_get?-1:0;
+        size_t config_len=strlen(g_np.session_text)+1,total=448+config_len+storage_len+(game_len>0?(size_t)game_len:0);
+        if((g_np.sram_needed&&!storage)||config_len>512||game_len<0){free(game);np_set_error("bootstrap_storage");return -1;}
+        free(g_np.boot_blob);g_np.boot_blob=(uint8_t *)calloc(1,total);if(!g_np.boot_blob){free(game);return -1;}
         uint8_t *p=g_np.boot_blob;memcpy(p,"NESBOOT2",8);put32(p+8,input_version());put32(p+12,g_np.slot_count);
         put32(p+16,mask);put32(p+20,selected);put32(p+24,(uint32_t)config_len);put32(p+28,(uint32_t)storage_len);
         nes_netplay_profile_identity(g_np.session_text,selected,p+32);memcpy(p+64,g_np.caps,sizeof g_np.caps);
         memcpy(p+448,g_np.session_text,config_len);if(storage_len)memcpy(p+448+config_len,storage,storage_len);
+        if(game_len>0)memcpy(p+448+config_len+storage_len,game,(size_t)game_len);
+        free(game);
         if(!bootstrap_apply(p,total)){np_set_error("host_profile_refused");return -1;}
         if(rnet_session_state_begin(g_np.session,RNET_STATE_OP_SRAM,0,p,total)!=0)return 0;
         g_np.boot_sent=1;

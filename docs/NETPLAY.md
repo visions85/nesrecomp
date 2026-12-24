@@ -214,6 +214,11 @@ twice. Turbo is refused online.
 - **SRAM**: host-authoritative, transferred before any guest code runs
   (`nes_netplay_boot_barrier`; RNET_STATE_OP_SRAM); guests persist only to
   `saves/netplay/`.
+- **Game data**: what a game needs the same on every peer besides its settings
+  (its own progress files, which optional files it has, a random seed):
+  `nes_netplay_set_game_data`. The host's follows the SRAM in the same record,
+  is handed to every peer once the settings are applied, and a peer that cannot
+  take it refuses the match with a reason (`nes_netplay_last_error`).
 - **Refused online**: input scripts, recording, `--loadstate`, `NES_RB_PROBE`,
   `--smoke/--benchmark`, quick states, turbo, and the TCP verbs write_ram /
   restore_frame / save_state / load_state / set_input / press / set_turbo /
@@ -255,7 +260,7 @@ dirs, sram-sync/; executables pruned).
 | admission scheduler + gates | measured | bound through the driver; every sweep cell runs it (tip-hold 4.0-16.4 ticks mean) |
 | input history / hash-confirm / RB_POST | measured | 19/19 sweep cells, 0 forks; chain stall 0 (1 in STRESS, non-gating) |
 | link simulator | measured | RNET_SIM_* at 60/200/300 ms RTT, 2%/5% loss cells |
-| snapshot ring | measured | rbengine ring, depth 16/40/240 cells PASS |
+| snapshot ring | measured | rbengine ring, depth 16/40/240 cells PASS; default 120 (`NES_RB_SNAP_DEPTH`): at 40 a peer that corrects every 5 ticks fell behind the ring ("correction LOST") and the two forked |
 | lobby client + launcher callbacks | measured | recomp-ui `recomp_netplay_host` via `nes_host_lobby.c`; online create/join/launch 2 and 4 seats; identity `game_version`=`v1.11.0-1-g5d553c9+<12 hex of exe SHA-256>` (fits the lobby's 31 chars -- a longer one was refused `version_mismatch` on every join, fixed), `content_fingerprint`=ROM SHA-256 `0b3d9e1f...` |
 | **Driver** | | |
 | episode FSM | measured | sweep (evidence/sweep.txt): 118 episodes baseline ... 656 at 4 seats; ledger residual 0 in every cell |

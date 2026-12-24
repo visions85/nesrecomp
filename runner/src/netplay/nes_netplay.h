@@ -125,6 +125,17 @@ void nes_netplay_set_publish_hook(NesNetplayPublishFn fn);
 /* Resim bracket (presentation / audio suppression) hooks, set by the runner. */
 typedef void (*NesNetplayResimFn)(int begin);
 void nes_netplay_set_resim_hook(NesNetplayResimFn fn);
+/* What a game needs the same on every peer besides its settings (its own
+ * progress files, which optional files it has, a random seed): the host's,
+ * after the cartridge storage in the boot record, given to every peer, the
+ * host included, once the settings are applied and before the first frame.
+ * get: its length, 0 for none, -1 for a failure. set: 1 taken; 0 refuses the
+ * match with the reason in why (nes_netplay_last_error). It is over when the
+ * settings are restored. */
+typedef int (*NesNetplayGameDataGet)(uint8_t *out, int cap);
+typedef int (*NesNetplayGameDataSet)(const uint8_t *in, int len, char *why, int why_cap);
+#define NES_NETPLAY_GAME_DATA_CAP 65536
+void nes_netplay_set_game_data(NesNetplayGameDataGet get, NesNetplayGameDataSet set);
 /* New profiles can require the occupied-seat capability exchange, including
  * refusing observer joins until their upload path is qualified. */
 void nes_netplay_require_capabilities(int required);
