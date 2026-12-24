@@ -77,6 +77,7 @@
 #endif
 #include "cyc_ring.h"
 #include "cyc_state.h"
+#include "cyc_bug_report.h"
 #ifdef NESRECOMP_NET
 #include "cyc_net.h"
 #endif
@@ -582,6 +583,12 @@ static void state_mods_changed(void)
     cyc_session_mods_reapply();
 }
 #endif
+
+static const char *bug_folder_name(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
 
 static bool save_state_slot(void)
 {
@@ -1328,6 +1335,35 @@ static void tcp_replay_report(int id, const char *line)
     cyc_tcp_ok(id, f);
 }
 
+/* The player's bug report (cyc_bug_report.h). With "text": written at once.
+ * With "type": those characters typed into the open box. */
+static void tcp_bug_report(int id, const char *line)
+{
+    char text[1024], out[1300], err[1400] = "", q[1500], f[1600];
+    if (cyc_tcp_str(line, "type", text, sizeof(text))) {
+#ifdef CYC_WITH_RECOMP_UI
+        /* not SDL_PushEvent: sdl2-compat cannot take a made-up text event */
+        if (cyc_bug_ui_type(text)) { cyc_tcp_ok(id, NULL); return; }
+#endif
+        cyc_tcp_err(id, "bug_report: the box is not open");
+        return;
+    }
+    if (!cyc_tcp_str(line, "text", text, sizeof(text))) { cyc_tcp_err(id, "bug_report: text, or type"); return; }
+    if (cyc_bug_captured()) { cyc_tcp_err(id, "bug_report: the box is open"); return; }
+    long states = s_set.bug_checkpoints;
+    cyc_tcp_long(line, "states", &states);
+    int w, h;
+    const uint32_t *pic = picture(&w, &h);
+    if (!cyc_bug_capture(pic, w, h, err, sizeof(err)) || !cyc_bug_send(text, (int)states, out, sizeof(out), err, sizeof(err))) {
+        cyc_bug_discard();
+        cyc_tcp_err(id, err);
+        return;
+    }
+    cyc_tcp_quote(out, q, sizeof(q));
+    snprintf(f, sizeof(f), "\"path\":%s", q);
+    cyc_tcp_ok(id, f);
+}
+
 static void tcp_screenshot(int id, const char *line)
 {
     char layer[16] = "picture", path[1024];
@@ -1762,6 +1798,7 @@ static void tcp_setup(void)
     cyc_tcp_register("pad", "hold virtual game controller buttons: buttons (a+start), frames", tcp_pad);
     cyc_tcp_register("action", "hold an action: name (a..right, disk, menu, ...), player, frames", tcp_action);
     cyc_tcp_register("disk", "the drive: do press|choose|eject|insert, side", tcp_disk);
+    cyc_tcp_register("bug_report", "the player's bug report: text (written at once, states N), or type (characters for the open box)", tcp_bug_report);
     cyc_tcp_register("menu", "the runtime menu: open true|false, nav up|down|left|right|accept|back|toggle", tcp_menu);
     cyc_tcp_register("hle", "an HLE axis as the menu sets it: axis, value on|off|default", tcp_hle);
     cyc_tcp_register("screenshot", "layer picture (the game) | ui (what the window presents), path", tcp_screenshot);
@@ -2379,6 +2416,7 @@ int cyc_sdl_main(const char *title_in, int scale)
     open_pads();
     cyc_replay_set_config_path(s_set_path);
     cyc_replay_init(title);
+    cyc_bug_init(title, s_set_path);
 
     char disk_hint[64];
     const double frame_seconds = cyc_host_frame_seconds();
@@ -2402,6 +2440,9 @@ int cyc_sdl_main(const char *title_in, int scale)
     bool prev[CYC_SC_COUNT] = { false };
     bool hold_input = false;     /* after the menu closes: until every key is up */
     bool was_open = false;
+#ifdef CYC_WITH_RECOMP_UI
+    bool bug_open = false;       /* the bug report's box was up at the last loop */
+#endif
     SDL_SetWindowTitle(s_win, title);
 
     while (s_running) {
@@ -2493,6 +2534,29 @@ int cyc_sdl_main(const char *title_in, int scale)
             prev[i] = st.shortcut[i];
         }
         uint64_t now = now_ms();
+#ifdef CYC_WITH_RECOMP_UI
+        /* Typing a report: keys are text, not shortcuts, up to and including
+         * the one that closes the box. */
+        if (bug_open || cyc_bug_ui_is_open()) memset(edge, 0, sizeof(edge));
+        bug_open = cyc_bug_ui_is_open();
+        {
+            char folder[1300];
+            const int r = cyc_bug_ui_result(folder, sizeof(folder));
+            if (r == 1) { save_settings(); note("BUG REPORT SAVED", bug_folder_name(folder)); }
+        }
+        if (s_have_menu && !bug_open && (edge[CYC_SC_BUG_REPORT] || cyc_bug_ui_take_request())) {
+            char why[200] = "";
+            int pw, ph;
+            const uint32_t *pic = picture(&pw, &ph);
+            if (cyc_bug_capture(pic, pw, ph, why, sizeof(why))) {
+                cyc_ui_close_all();
+                cyc_bug_ui_open(&s_set.bug_checkpoints, !states_available());
+                bug_open = true;
+                printf("[cyc ui] f=%ld bug report open\n", s_frames_done);
+                fflush(stdout);
+            } else note("NO BUG REPORT", why);
+        }
+#endif
         if (edge[CYC_SC_MENU] && s_have_menu && !(open && !menu_open())) {
 #ifdef CYC_WITH_RECOMP_UI
             cyc_ui_toggle_menu();
@@ -2674,6 +2738,7 @@ int cyc_sdl_main(const char *title_in, int scale)
          * the headless host and any freshly captured live-tip baseline. */
         if(online)cyc_net_finish();
 #endif
+        if (!replay && s_have_menu) cyc_bug_frame(s_set.bug_checkpoints);
         if(replay){next=SDL_GetPerformanceCounter();continue;}
 
         /* Keep guest deadlines independent of the display. A late picture is
@@ -2829,6 +2894,7 @@ int cyc_sdl_main(const char *title_in, int scale)
     cyc_diagnostics_note("game loop ended; releasing SDL resources");
     save_settings();
     cyc_tcp_stop();
+    cyc_bug_shutdown();
     cyc_replay_shutdown();
 #ifdef CYC_WITH_RECOMP_UI
     if (s_have_menu) cyc_ui_shutdown();

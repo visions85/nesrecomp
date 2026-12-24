@@ -23,6 +23,7 @@ void cyc_state_ui_close(void);
 bool cyc_state_ui_is_open(void);
 void cyc_state_ui_event(const union SDL_Event *event);
 void cyc_state_ui_render(void);
+void *cyc_state_ui_font(void);            /* ImFont, or NULL for the default */
 void cyc_state_ui_status(char *out, size_t size);
 #ifdef __cplusplus
 }

@@ -65,6 +65,9 @@ void cyc_replay_suspend(const char *why) { (void)why; }
 void cyc_replay_shutdown(void) {}
 bool cyc_replay_active(void) { return false; }
 const char *cyc_replay_path(void) { return ""; }
+void cyc_replay_cut(void) {}
+bool cyc_replay_settle(unsigned wait_ms) { (void)wait_ms; return false; }
+bool cyc_replay_segment(unsigned back, char *out, size_t n) { (void)back; (void)out; (void)n; return false; }
 bool cyc_replay_report(const uint32_t *pixels, unsigned width, unsigned height, const char *text, char *out, size_t out_size)
 { (void)pixels; (void)width; (void)height; (void)text; (void)out; (void)out_size; return false; }
 
@@ -125,6 +128,7 @@ static struct {
     unsigned segment_frames;
     size_t limit;
     bool recording;
+    bool cut;                          /* a bug report ended the segment; the next frame opens one */
     uint32_t next_frame;
     uint64_t last_cycles;
     uint32_t seen_loads, seen_hle, seen_mods, seen_policy, policy;
@@ -141,7 +145,7 @@ static struct {
     uint64_t frames, opens;
 } S;
 
-bool cyc_replay_active(void) { return S.recording && !S.failed && !S.suspended && !S.mod_paused; }
+bool cyc_replay_active(void) { return (S.recording || S.cut) && !S.failed && !S.suspended && !S.mod_paused; }
 const char *cyc_replay_path(void) { return S.recording ? S.path : ""; }
 void cyc_replay_set_policy(uint32_t digest) { S.policy = digest; }
 
@@ -428,6 +432,7 @@ static bool open_segment_impl(unsigned why, uint32_t frame)
     }
     if (!recomp_diag_session_segment_path(S.session, S.path, sizeof(S.path))) S.path[0] = 0;
     S.recording = true;
+    S.cut = false;
     S.seen_mode = cyc_video_mode(); S.seen_width = cyc_video_width();
     S.seen_draw_w = draw_w; S.seen_draw_h = draw_h;
     S.zapper_valid = false;
@@ -440,6 +445,45 @@ static bool open_segment_impl(unsigned why, uint32_t frame)
     S.ev_overflow = false;
     ring_event(CYC_REPLAY_EV_OPEN, segment, frame);
     return true;
+}
+
+/* ---- the bug report's access to the files (cyc_bug_report.c) ---- */
+
+void cyc_replay_cut(void)
+{
+    if (!cyc_replay_active() || S.cut || !S.next_frame) return;
+    end_segment();
+    S.cut = true;
+}
+
+bool cyc_replay_segment(unsigned back, char *out, size_t n)
+{
+    const unsigned newest = segment_number();
+    if (!S.session || back >= newest) return false;
+    const unsigned number = newest - back;
+    if (number < recomp_diag_session_oldest_segment(S.session)) return false;
+    return snprintf(out, n, "%s-%06u.cycreplay", S.stem, number) < (int)n;
+}
+
+bool cyc_replay_settle(unsigned wait_ms)
+{
+    char path[1400], want[32], tail[401];
+    if (!S.next_frame || !cyc_replay_segment(0, path, sizeof(path))) return false;
+    snprintf(want, sizeof(want), "\nH %u ", S.next_frame - 1);
+    const Uint64 until = SDL_GetTicks64() + wait_ms;
+    for (;;) {
+        SDL_RWops *f = SDL_RWFromFile(path, "rb");     /* UTF-8 paths on every platform */
+        if (f) {
+            const Sint64 size = SDL_RWsize(f), from = size > 400 ? size - 400 : 0;
+            SDL_RWseek(f, from, RW_SEEK_SET);
+            tail[SDL_RWread(f, tail, 1, 400)] = 0;
+            SDL_RWclose(f);
+            const char *at = strstr(tail, want);
+            if (at && strchr(at + 1, '\n')) return true;
+        }
+        if (SDL_GetTicks64() >= until) return false;
+        SDL_Delay(10);
+    }
 }
 
 void cyc_replay_suspend(const char *why)
@@ -489,6 +533,7 @@ static void frame_begin_impl(const uint8_t phys[2], const uint8_t logical[4], co
     }
     if (S.suspended) { S.suspended = false; why = WHY_RESUME; }
     else if (why) { /* set above: Mods turned recording on */ }
+    else if (S.cut) why = WHY_RESUME;
     else if (!S.recording) why = WHY_FIRST;
     else if (recomp_diag_session_needs_segment(S.session, 0, 0)) why = WHY_CAP;   /* segment_frames rows */
     else if (S.seen_loads != cyc_state_load_count) why = WHY_LOAD;

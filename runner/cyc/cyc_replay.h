@@ -119,6 +119,15 @@ void cyc_replay_frame_end(void);
 void cyc_replay_suspend(const char *why);
 /* Drain the queue and stop the writer (the host calls it before SDL_Quit). */
 void cyc_replay_shutdown(void);
+/* End the current segment here, so its files are whole; the next frame opens a
+ * new one. Nothing when not recording. */
+void cyc_replay_cut(void);
+/* After a cut: wait (at most wait_ms) until the writer has put the last recorded
+ * frame in the file. True when it is there. */
+bool cyc_replay_settle(unsigned wait_ms);
+/* The path of a segment of this run that is still on disk: back 0 is the
+ * newest. False when there is none. */
+bool cyc_replay_segment(unsigned back, char *out, size_t n);
 /* Recording now (started, not failed or suspended). */
 bool cyc_replay_active(void);
 /* The path of the segment being written ("" when none). */

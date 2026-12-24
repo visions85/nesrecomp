@@ -120,6 +120,7 @@ set(NESRECOMP_CYC_SOURCES
     ${NESRECOMP_CYC_DIR}/cyc_mod.c
     ${NESRECOMP_CYC_DIR}/cyc_cheat.c
     ${NESRECOMP_CYC_DIR}/cyc_replay.c
+    ${NESRECOMP_CYC_DIR}/cyc_bug_report.c
     ${NESRECOMP_CYC_DIR}/cyc_state.c
     ${NESRECOMP_CYC_DIR}/cyc_video.c
     ${NESRECOMP_CYC_DIR}/cyc_render.c
@@ -279,7 +280,7 @@ function(nesrecomp_cyc_enable_recomp_ui target)
     recomp_target_launcher_ui(${target} CONSOLE nes ${boxart})
     recomp_target_runtime_ui_sdlrenderer2(${target})
     target_sources(${target} PRIVATE ${NESRECOMP_CYC_DIR}/cyc_ui_menu.c ${NESRECOMP_CYC_DIR}/cyc_ui_launcher.c
-        ${NESRECOMP_CYC_DIR}/cyc_ui_imgui.cpp ${NESRECOMP_CYC_DIR}/cyc_state_ui.cpp)
+        ${NESRECOMP_CYC_DIR}/cyc_ui_imgui.cpp ${NESRECOMP_CYC_DIR}/cyc_state_ui.cpp ${NESRECOMP_CYC_DIR}/cyc_bug_ui.cpp)
     _nesrecomp_add_recomp_net()
     _nesrecomp_add_rbengine()
     target_link_libraries(${target} PRIVATE recomp_net retcomm_rbengine)

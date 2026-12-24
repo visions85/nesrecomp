@@ -1667,6 +1667,19 @@ Formatting happens only when the report prints; there is no per-frame cost.
 Other subsystems add a line with `cyc_path_report_register(name, fn, ctx)`
 (`cyc_path_report.h`); it prints as `[path] <name> <text>` at startup and exit.
 
+## Bug report (recomp-ui windows)
+
+F9, Back + Y on a controller, or the menu's System > "Report a bug" freezes the
+game and opens a text box. Ctrl+Enter or Start saves, Escape or B cancels (the
+text is kept for the next time). The result is one folder,
+`bug-reports/YYYYMMDD-HHMMSS/` beside the executable: `report.txt` (the text and
+what the program knows), `screenshot.png`, `now.cycstate` and the last N segments
+of the diagnostic replay below, each a save state and the inputs after it. The
+slider sets N (1-60, `[Rewind] BugReportStates` in config.ini, 12 = about two minutes).
+Online the match goes on behind the box, and the report holds plain save states
+instead (`cyc_bug_report.h`). A title adds its own lines with `CycHostExtras.report_info`.
+TCP: `bug_report` (`text`, `states`), or `type` for the open box.
+
 ## Diagnostic replay (always-on, windowed builds)
 
 An owner playtest can be captured without doing anything and reproduced

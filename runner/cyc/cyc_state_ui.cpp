@@ -183,6 +183,7 @@ extern "C" void cyc_state_ui_init(SDL_Renderer *ren, const CycUiHost *h) {
         SDL_free(base);
     }
 }
+extern "C" void *cyc_state_ui_font(void) { return font; }
 extern "C" void cyc_state_ui_shutdown(void) {
     clear_history(); rbe_snap_ring_destroy(ring); ring = nullptr;
     for (auto &s : slots) release(s.thumb);

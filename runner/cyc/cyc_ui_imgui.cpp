@@ -5,6 +5,7 @@
 // picture itself (cyc_frame_argb, screenshots, hashes) never contains it.
 #include "cyc_ui.h"
 #include "cyc_state_ui.h"
+#include "cyc_bug_report.h"
 
 #include "recomp_runtime_ui.h"
 
@@ -81,6 +82,12 @@ extern "C" void cyc_ui_process_event(const SDL_Event *ev)
 {
     if (!s_ready) return;
     ImGui::SetCurrentContext(s_ctx);
+    if (cyc_bug_ui_is_open()) {
+        /* Escape closes the box; ImGui's text field would undo the draft. */
+        if (ev->type != SDL_KEYDOWN || ev->key.keysym.scancode != SDL_SCANCODE_ESCAPE) ImGui_ImplSDL2_ProcessEvent(ev);
+        cyc_bug_ui_event(ev);
+        return;
+    }
     ImGui_ImplSDL2_ProcessEvent(ev);
     cyc_state_ui_event(ev);
 }
@@ -90,7 +97,7 @@ extern "C" void cyc_ui_render(void)
     RecompRuntimeUi *ui = cyc_ui_runtime();
     if (!s_ready || !ui) return;
     const bool game_open = s_game_extras && s_game_extras->ui_is_open && s_game_extras->ui_is_open(s_game_extras->ctx);
-    if (!recomp_runtime_ui_is_open(ui) && !recomp_runtime_ui_toast_visible(ui) && !cyc_state_ui_is_open()) {
+    if (!recomp_runtime_ui_is_open(ui) && !recomp_runtime_ui_toast_visible(ui) && !cyc_state_ui_is_open() && !cyc_bug_ui_is_open()) {
         if (!game_open) return;
     }
     cyc_ui_menu_refresh();
@@ -114,6 +121,7 @@ extern "C" void cyc_ui_render(void)
     ImGui::NewFrame();
     recomp_runtime_ui_render_imgui(ui);
     cyc_state_ui_render();
+    cyc_bug_ui_render();
     if (s_game_extras && s_game_extras->ui_render) s_game_extras->ui_render(s_game_extras->ctx);
     ImGui::Render();
     /* HiDPI (macOS Retina): ImGui lays out in window points while the

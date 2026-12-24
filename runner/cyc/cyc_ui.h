@@ -86,6 +86,7 @@ bool cyc_ui_menu_open(void);
 void cyc_ui_toggle_menu(void);
 /* Re-read the settings the menu shows (they changed outside it). */
 void cyc_ui_menu_refresh(void);
+void cyc_ui_close_all(void);              /* the menu and the state browser (the bug report takes over) */
 bool cyc_ui_open_states(bool rewind);     /* replaces the ordinary runtime menu */
 /* Menu navigation (RecompRuntimeUiInput values). */
 void cyc_ui_nav(int input, bool repeat);

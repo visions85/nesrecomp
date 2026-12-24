@@ -1,0 +1,111 @@
+// cyc_bug_ui.cpp - the bug report's text box, over the frozen game (cyc_bug_report.h).
+#include "cyc_bug_report.h"
+#include "cyc_state_ui.h"
+#include "imgui.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cstdio>
+#include <string>
+
+namespace {
+bool is_open, wanted, focus, at_end, online_match;
+int result, openings;
+int *states;
+char text[8192];                 // kept when cancelled: reopening goes on with it
+std::string folder, message;
+
+void finish(int how) {
+    is_open = false;
+    result = how;
+    message.clear();
+}
+void send() {
+    char out[1300] = "", err[1400] = "";
+    if (cyc_bug_send(text, *states, out, sizeof(out), err, sizeof(err))) {
+        folder = out;
+        text[0] = 0;
+        finish(1);
+    } else message = std::string("Not saved: ") + err;
+}
+// a kept draft: go on at its end
+int to_end(ImGuiInputTextCallbackData *d) {
+    bool *once = static_cast<bool *>(d->UserData);
+    if (*once) { d->CursorPos = d->SelectionStart = d->SelectionEnd = d->BufTextLen; *once = false; }
+    return 0;
+}
+void cancel() { cyc_bug_discard(); finish(2); }
+}
+
+extern "C" void cyc_bug_ui_request(void) { wanted = true; }
+extern "C" bool cyc_bug_ui_take_request(void) { bool w = wanted; wanted = false; return w; }
+extern "C" bool cyc_bug_ui_is_open(void) { return is_open; }
+extern "C" void cyc_bug_ui_open(int *count, bool online) {
+    states = count;
+    online_match = online;
+    is_open = focus = at_end = true;
+    result = 0;
+    ++openings;
+    message.clear();
+    SDL_StartTextInput();
+}
+extern "C" bool cyc_bug_ui_type(const char *utf8) {
+    if (!is_open) return false;
+    ImGui::GetIO().AddInputCharactersUTF8(utf8);
+    return true;
+}
+extern "C" int cyc_bug_ui_result(char *out, size_t n) {
+    const int r = result;
+    result = 0;
+    if (r == 1) std::snprintf(out, n, "%s", folder.c_str());
+    return r;
+}
+extern "C" void cyc_bug_ui_event(const void *event) {
+    if (!is_open) return;
+    const SDL_Event *ev = static_cast<const SDL_Event *>(event);
+    if (ev->type == SDL_KEYDOWN && !ev->key.repeat) {
+        const auto key = ev->key.keysym.scancode;
+        if (key == SDL_SCANCODE_ESCAPE) cancel();
+        else if ((key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) &&
+                 (ev->key.keysym.mod & (KMOD_CTRL | KMOD_GUI))) send();
+    } else if (ev->type == SDL_CONTROLLERBUTTONDOWN) {
+        if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_START) send();
+        else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_B) cancel();
+        else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) *states = std::max(1, *states - 1);
+        else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) *states = std::min(CYC_BUG_STATES_MAX, *states + 1);
+    }
+}
+extern "C" void cyc_bug_ui_render(void) {
+    if (!is_open) return;
+    ImFont *font = static_cast<ImFont *>(cyc_state_ui_font());
+    if (font) ImGui::PushFont(font);
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float scale = std::max(1.f, vp->WorkSize.y / 900.f);       // readable on a 4K screen
+    const ImVec2 size(std::min(vp->WorkSize.x * .94f, 900.f * scale), std::min(vp->WorkSize.y * .8f, 560.f * scale));
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x / 2, vp->WorkPos.y + vp->WorkSize.y / 2),
+                            ImGuiCond_Always, ImVec2(.5f, .5f));
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.055f, .07f, .10f, 1));
+    ImGui::Begin("Report a bug", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    ImGui::SetWindowFontScale(scale);
+    ImGui::TextWrapped(online_match ? "What went wrong? The match goes on behind this box."
+                                    : "The game is frozen. What went wrong?");
+    const float row = ImGui::GetFrameHeightWithSpacing();
+    const float below = row * 3.4f + ImGui::GetTextLineHeightWithSpacing() * (message.empty() ? 2.f : 4.f);
+    if (focus) { ImGui::SetKeyboardFocusHere(); focus = false; }
+    ImGui::PushID(openings);         // a new widget each time: ImGui keeps an active one's old text
+    ImGui::InputTextMultiline("##text", text, sizeof(text), ImVec2(-1, std::max(row * 2, ImGui::GetContentRegionAvail().y - below)),
+                              ImGuiInputTextFlags_CallbackAlways, to_end, &at_end);
+    ImGui::PopID();
+    const int have = std::min(cyc_bug_states_available(), *states);
+    ImGui::SetNextItemWidth(size.x * .4f);
+    ImGui::SliderInt("save states", states, 1, CYC_BUG_STATES_MAX);
+    ImGui::TextWrapped("The last %d save state%s (ten seconds apart) and the picture go with it.", have, have == 1 ? "" : "s");
+    if (ImGui::Button("Save report", ImVec2(190 * scale, 36 * scale))) send();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(120 * scale, 36 * scale))) cancel();
+    ImGui::TextWrapped("Ctrl+Enter / Start: save    Escape / B: cancel");
+    if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
+    ImGui::End();
+    ImGui::PopStyleColor();
+    if (font) ImGui::PopFont();
+}

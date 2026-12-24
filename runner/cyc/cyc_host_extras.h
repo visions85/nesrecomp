@@ -145,6 +145,9 @@ typedef struct CycHostExtras {
      * a second thread while it presents those pictures, so they stay evenly
      * spaced even when a frame takes most of its time to emulate. */
     bool present_from_snapshot;
+    /* Lines for a bug report (cyc_bug_report.h): where the player is, in the
+     * title's own words. Called between frames; must not change the machine. */
+    void (*report_info)(void *ctx, FILE *f);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

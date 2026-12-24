@@ -101,6 +101,7 @@ static void defaults(void)
     CHECK(b.shortcut[CYC_SC_MENU].key == SDL_SCANCODE_ESCAPE);
     CHECK(b.shortcut[CYC_SC_STATE_MENU].key == SDL_SCANCODE_F7);
     CHECK(b.shortcut[CYC_SC_REWIND].key == SDL_SCANCODE_F8);
+    CHECK(b.shortcut[CYC_SC_BUG_REPORT].key == SDL_SCANCODE_F9);
     /* no shortcut default collides with a controller default, a dev key (F1-F6)
      * or another shortcut */
     for (int s = 0; s < CYC_SC_COUNT; ++s) {
@@ -352,6 +353,7 @@ static void persistence(const char *dir)
     s.audio_enabled = 0; s.volume = 35; s.skip_launcher = 1;
     s.audio_synthesis = 1;
     s.rewind_enabled = 0; s.rewind_depth = 150; s.rewind_interval = 15;
+    s.bug_checkpoints = 30;
     s.hdpack_enabled = 0;
     s.hd_resolution = 16;
     snprintf(s.hdpack_dir,sizeof s.hdpack_dir,"F:/HD Packs/Zelda");
@@ -379,6 +381,7 @@ static void persistence(const char *dir)
     CHECK(back.audio_enabled == 0 && back.volume == 35 && back.skip_launcher == 1);
     CHECK(back.audio_synthesis == 1);
     CHECK(back.rewind_enabled == 0 && back.rewind_depth == 150 && back.rewind_interval == 15);
+    CHECK(back.bug_checkpoints == 30);
     CHECK(!back.hdpack_enabled && !strcmp(back.hdpack_dir,s.hdpack_dir));
     CHECK(back.hd_resolution == 16);
     CHECK(!back.zapper_mouse && !back.zapper_crosshair && back.zapper_keys == 3);

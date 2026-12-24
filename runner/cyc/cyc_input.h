@@ -66,6 +66,7 @@ typedef enum {
     CYC_SC_FULLSCREEN,
     CYC_SC_STATE_MENU,
     CYC_SC_REWIND,
+    CYC_SC_BUG_REPORT,      /* cyc_bug_report.h */
     CYC_SC_COUNT
 } CycShortcut;
 

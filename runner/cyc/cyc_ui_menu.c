@@ -7,6 +7,7 @@
  */
 #include "cyc_ui.h"
 #include "cyc_state_ui.h"
+#include "cyc_bug_report.h"
 #include "cyc_settings.h"
 #include "cyc_video.h"
 
@@ -422,6 +423,7 @@ static int run_action(void *ctx, const RecompRuntimeUiItem *it)
         recomp_runtime_ui_close(s_ui);
         return 1;
     }
+    if (is_key(it, "cyc.bug_report")) { cyc_bug_ui_request(); recomp_runtime_ui_close(s_ui); return 1; }
     if (is_key(it, "cyc.disk.eject")) {
         CycDiskToast t;
         cyc_disk_action_toast(cyc_host_disk_action(), s_host.now_ms(), &t);
@@ -595,6 +597,7 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
         0, 0, 0, NULL, 0, NULL);
     add("cyc.states", "System", "Save states", "Browse twelve save slots with thumbnails (F7).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     add("cyc.rewind", "System", "Rewind", "Choose an earlier moment and resume there (F8).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
+    add("cyc.bug_report", "System", "Report a bug", "Freeze the game, describe the problem and save it with the last save states (F9).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     refresh();
 
     RecompRuntimeUiStandardConfig std;
@@ -637,16 +640,22 @@ void cyc_ui_menu_refresh(void)
 
 bool cyc_ui_menu_open(void) {
     const CycHostExtras *x = s_host.extras;
-    return (s_ui && recomp_runtime_ui_is_open(s_ui)) || cyc_state_ui_is_open() ||
+    return (s_ui && recomp_runtime_ui_is_open(s_ui)) || cyc_state_ui_is_open() || cyc_bug_ui_is_open() ||
            (x && x->ui_is_open && x->ui_is_open(x->ctx));
 }
 
 void cyc_ui_toggle_menu(void)
 {
-    if (!s_ui) return;
+    if (!s_ui || cyc_bug_ui_is_open()) return;
     if (cyc_state_ui_is_open()) { cyc_state_ui_close(); return; }
     if (recomp_runtime_ui_is_open(s_ui)) recomp_runtime_ui_close(s_ui);
     else recomp_runtime_ui_open(s_ui);
+}
+
+void cyc_ui_close_all(void)
+{
+    if (cyc_state_ui_is_open()) cyc_state_ui_close();
+    if (s_ui && recomp_runtime_ui_is_open(s_ui)) recomp_runtime_ui_close(s_ui);
 }
 
 bool cyc_ui_open_states(bool rewind)
@@ -661,7 +670,7 @@ void cyc_ui_nav(int input, bool repeat)
 {
     const CycHostExtras *x = s_host.extras;
     if (x && x->ui_is_open && x->ui_is_open(x->ctx)) return;
-    if (cyc_state_ui_is_open()) return;
+    if (cyc_state_ui_is_open() || cyc_bug_ui_is_open()) return;
     if (s_ui) recomp_runtime_ui_handle_input(s_ui, (RecompRuntimeUiInput)input, 1, repeat ? 1 : 0);
 }
 

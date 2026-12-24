@@ -37,6 +37,7 @@ void cyc_settings_default(CycSettings *s)
     s->rewind_enabled = NESRECOMP_REWIND_DEFAULT;
     s->rewind_depth = 100;
     s->rewind_interval = 4;
+    s->bug_checkpoints = 12;
     s->view_mode = 0;
     s->zapper_mouse = s->zapper_crosshair = 1;
     s->hdpack_enabled = 1;
@@ -213,6 +214,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
             if (eq_ci(key,"Enabled")) bad = !parse_int(val,&v) || (s->rewind_enabled = v != 0, 0);
             else if (eq_ci(key,"Depth")) bad = !parse_int(val,&v) || (s->rewind_depth = clampi(v,4,240), 0);
             else if (eq_ci(key,"Interval")) bad = !parse_int(val,&v) || (s->rewind_interval = clampi(v,1,60), 0);
+            else if (eq_ci(key,"BugReportStates")) bad = !parse_int(val,&v) || (s->bug_checkpoints = clampi(v,1,60), 0);
             break;
         case SEC_INPUT:
             if (eq_ci(key, "GameProfile")) snprintf(s->input_profile, sizeof s->input_profile, "%s", val);
@@ -302,7 +304,8 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
         fprintf(f, "Player%dSource = %d\nPlayer%dDevice = %s\nPlayer%dDeadzone = %d\n", p + 1, s->bind.source[p], p + 1,
                 s->bind.device[p], p + 1, s->bind.deadzone[p]);
     fprintf(f, "[Launcher]\nSkipLauncher = %d\n", s->skip_launcher);
-    fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\n", s->rewind_enabled, s->rewind_depth, s->rewind_interval);
+    fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\nBugReportStates = %d\n", s->rewind_enabled, s->rewind_depth, s->rewind_interval,
+            s->bug_checkpoints);
     fprintf(f,"[Netplay]\nPlayerName = %s\n",s->netplay_player_name);
     fprintf(f, "[Zapper]\nMouse = %d\nCrosshair = %d\n", s->zapper_mouse, s->zapper_crosshair);
     fprintf(f, "[FDS]\n# on, off, or default (the game's own setting)\n");

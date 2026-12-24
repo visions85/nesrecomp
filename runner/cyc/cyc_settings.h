@@ -48,6 +48,7 @@ typedef struct CycSettings {
     int  audio_enabled;     /* bool */
     int  volume;            /* 0..100 */
     int  skip_launcher;     /* bool */
+    int  bug_checkpoints;                               /* save states a bug report holds (cyc_bug_report.h) */
     int  rewind_enabled, rewind_depth, rewind_interval; /* local desktop history */
     char netplay_player_name[64]; /* [Netplay] PlayerName */
     int  view_mode;         /* RECOMP_RUNTIME_UI_VIEW_* of a game that has view modes; 0 native */
