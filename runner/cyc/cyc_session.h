@@ -32,6 +32,8 @@ const CycHostExtras *cyc_session_extras(void);
 /* argv[*i] is one of the game's options: take it (and its value, advancing
  * *i) and return true; *bad when its value is missing. */
 bool cyc_session_take_option(int argc, char **argv, int *i, bool *bad);
+/* The last value given for one of the title's options, before or after they are applied; NULL: not given. */
+const char *cyc_session_option_value(const char *name);
 void cyc_session_print_options(FILE *f);
 /* The game's options this run took, as "OPTION --name [value]" lines (the
  * diagnostic replay records them so playback runs the same game). */

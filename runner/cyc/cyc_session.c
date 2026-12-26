@@ -76,6 +76,13 @@ bool cyc_session_take_option(int argc, char **argv, int *i, bool *bad)
     return false;
 }
 
+const char *cyc_session_option_value(const char *name)
+{
+    for (size_t k = s_taken_n; k-- > 0;)
+        if (!strcmp(s_taken[k].name, name)) return s_taken[k].value;
+    return NULL;
+}
+
 size_t cyc_session_taken_options(char *out, size_t cap)
 {
     size_t at = 0;

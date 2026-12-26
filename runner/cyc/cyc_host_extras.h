@@ -148,6 +148,12 @@ typedef struct CycHostExtras {
     /* Lines for a bug report (cyc_bug_report.h): where the player is, in the
      * title's own words. Called between frames; must not change the machine. */
     void (*report_info)(void *ctx, FILE *f);
+    /* The title finds its cartridge itself: called once, before the launcher,
+     * when the command line names no image. Return its path (kept for the
+     * run) or NULL. Read the title's options with cyc_session_option_value;
+     * they are not applied yet. A title that sets this owns the choice: the
+     * launcher then has no way to pick another file. */
+    const char *(*find_rom)(void *ctx);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

@@ -276,7 +276,7 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
     gi.has_vsync = 1;
     /* a game's view modes are a runtime-menu row (live), not a launcher toggle */
     gi.widescreen_supported = 0;
-    (void)extras;
+    gi.disc_selection_locked = extras && extras->find_rom;   /* the title found its cartridge: no picker */
     gi.config_path = settings_path;
     char *base = SDL_GetBasePath();
 #ifdef CYC_GAME_PASSWORD_SAVE

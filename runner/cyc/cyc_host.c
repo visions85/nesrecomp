@@ -1360,6 +1360,10 @@ static int host_main(int argc, char **argv) {
     }
 #endif
     cyc_mod_set_headless(headless);
+    if (!rom_path) {
+        const CycHostExtras *x = cyc_session_extras();
+        if (x && x->find_rom) rom_path = x->find_rom(x->ctx);
+    }
     if (headless && mods_root) {
         char err[512];
         if (!cyc_session_mods_init(mods_root, err, sizeof(err))) {
