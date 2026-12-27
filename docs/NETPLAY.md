@@ -187,6 +187,13 @@ twice. Turbo is refused online.
   seat dials the lobby server's UDP relay. Spectators on the relay.
 - **Identity**: `game_version` = `git describe` + first 8 bytes of the exe's
   SHA-256; `content_fingerprint` = ROM SHA-256. Both reach the driver's IDENT.
+  **Cross-system play**: a title that calls `nesrecomp_net_source_identity()`
+  (`runner/recomp_net.cmake`) is identified by the SHA-256 of its sources
+  instead, one value for every system. Do this only after comparing the full
+  state (every save-state record but `AOUT`, `MOUT` and `PIC*`) across the
+  systems over the title's own routes: the digest finds a difference during
+  the match, it does not prevent one. Host floating point
+  may reach a record only where its result was compared for every input. Titles that do not call it still need the same executable.
 - **Session configuration** (`nes_session_config.h`): keys a match may vary
   (engine: `widescreen`; SMB: `coop`). The host's offer comes from its
   offline selection, the lobby carries it in match caps (`nes_session`), every

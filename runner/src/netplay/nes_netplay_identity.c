@@ -9,9 +9,16 @@
 #include <windows.h>
 #else
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #ifdef __ANDROID__
 #include <dlfcn.h>
 #endif
+#endif
+
+#ifdef NES_NET_HAS_SOURCE_ID
+#include "nes_net_source_id.h"   /* made by the build (recomp_net.cmake, nesrecomp_net_source_identity) */
 #endif
 
 #ifndef NESRECOMP_GAME_VERSION
@@ -83,7 +90,19 @@ static char     s_rom_hex[65];
 static uint32_t s_build_fp, s_content_fp;
 static uint8_t s_build_sha256[32];
 
-static int exe_bytes(uint8_t **out, size_t *len)
+/* What identifies this build: its sources where the title says that every
+ * system computes the same (one value for all of them), else its executable. */
+#ifdef NES_NET_HAS_SOURCE_ID
+static int build_bytes(uint8_t **out, size_t *len)
+{
+    *len = strlen(NES_NET_SOURCE_ID);
+    *out = (uint8_t *)malloc(*len);
+    if (!*out) return 0;
+    memcpy(*out, NES_NET_SOURCE_ID, *len);
+    return 1;
+}
+#else
+static int build_bytes(uint8_t **out, size_t *len)
 {
     char path[4096];
     FILE *f;
@@ -95,8 +114,11 @@ static int exe_bytes(uint8_t **out, size_t *len)
 #ifdef __ANDROID__
     /* The process is Android's app_process; the program is the library this is in. */
     Dl_info info;
-    if (!dladdr((void *)&exe_bytes, &info) || !info.dli_fname ||
+    if (!dladdr((void *)&build_bytes, &info) || !info.dli_fname ||
         (size_t)snprintf(path, sizeof(path), "%s", info.dli_fname) >= sizeof(path)) return 0;
+#elif defined(__APPLE__)
+    uint32_t size = (uint32_t)sizeof(path);
+    if (_NSGetExecutablePath(path, &size) != 0) return 0;
 #else
     ssize_t k = readlink("/proc/self/exe", path, sizeof(path) - 1);
     if (k <= 0) return 0;
@@ -116,6 +138,7 @@ static int exe_bytes(uint8_t **out, size_t *len)
     *len = (size_t)n;
     return 1;
 }
+#endif
 
 static uint32_t fold(const uint8_t d[32])
 {
@@ -132,7 +155,7 @@ const char *nes_netplay_identity_game_version(void)
     if (!s_version[0]) {
         uint8_t *exe = NULL, d[32];
         size_t len = 0;
-        if (exe_bytes(&exe, &len)) {
+        if (build_bytes(&exe, &len)) {
             nes_sha256(exe, len, d);
             free(exe);
             s_build_fp = fold(d);
@@ -141,7 +164,7 @@ const char *nes_netplay_identity_game_version(void)
              * a longer string is truncated on one path and not the other
              * (measured: every join refused "version_mismatch"). Keep the
              * whole identity inside 31: <=18 of the release pin, '+', 12 hex
-             * (48 bits) of the executable's SHA-256. */
+             * (48 bits) of the build's SHA-256. */
             snprintf(s_version, sizeof(s_version),
                      "%.18s+%02x%02x%02x%02x%02x%02x", NESRECOMP_GAME_VERSION,
                      d[0], d[1], d[2], d[3], d[4], d[5]);

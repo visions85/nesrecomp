@@ -7,6 +7,9 @@
  *   game_version        "<NESRECOMP_GAME_VERSION>+<16 hex of the exe hash>":
  *                       two builds from different trees never share it, so
  *                       the lobby keeps them apart before a match exists.
+ *                       A title may be identified by its sources instead
+ *                       (nesrecomp_net_source_identity): the same on every
+ *                       system, so its players can meet across them.
  *   content_fingerprint lower-case SHA-256 of the ROM image the runner loaded.
  *   build_fp/content_fp the same two, folded to 32 bits for the rollback
  *                       driver's in-band IDENT handshake.

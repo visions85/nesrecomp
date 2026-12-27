@@ -40,11 +40,17 @@ static int register_hook(const char *id, NESModSavestateGet get,
     }
     if (s_count >= NES_MOD_MAX_SAVESTATE_HOOKS) return 0;
 
-    strncpy(s_hooks[s_count].id, id, NES_MOD_SAVESTATE_ID_CAP - 1);
-    s_hooks[s_count].id[NES_MOD_SAVESTATE_ID_CAP - 1] = '\0';
-    s_hooks[s_count].get = get;
-    s_hooks[s_count].set = set;
-    s_hooks[s_count].presentation = presentation;
+    /* Kept in the order of their names: hooks register from constructors, whose
+     * order differs between systems, and the netplay digest reads the records
+     * in this order. */
+    int at = s_count;
+    while (at > 0 && strcmp(s_hooks[at - 1].id, id) > 0) --at;
+    memmove(&s_hooks[at + 1], &s_hooks[at], (size_t)(s_count - at) * sizeof s_hooks[0]);
+    memset(&s_hooks[at], 0, sizeof s_hooks[at]);
+    strncpy(s_hooks[at].id, id, NES_MOD_SAVESTATE_ID_CAP - 1);
+    s_hooks[at].get = get;
+    s_hooks[at].set = set;
+    s_hooks[at].presentation = presentation;
     s_count++;
     return 1;
 }

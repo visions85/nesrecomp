@@ -23,6 +23,12 @@
 #
 # NESRECOMP_GAME_VERSION: the release pin compared by the lobby and the
 # driver's IDENT handshake; defaults to `git describe` of the game repository.
+#
+#   nesrecomp_net_source_identity(MyGame src nesrecomp/runner ...)
+#
+# lets players on different systems meet: peers then compare the sources (paths
+# in the game repository), not the executable. Only for a title whose complete
+# state was compared across those systems (docs/NETPLAY.md, cross-system play).
 include_guard(GLOBAL)
 get_filename_component(NESRECOMP_NET_RUNNER_ROOT "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
 
@@ -168,4 +174,18 @@ function(nesrecomp_enable_recomp_net target)
     if(WIN32)
         target_link_libraries(${target} PRIVATE ws2_32)
     endif()
+endfunction()
+
+function(nesrecomp_net_source_identity target)
+    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/net-source-id-${target}")
+    string(REPLACE ";" "|" _paths "${ARGN}")
+    file(MAKE_DIRECTORY "${_dir}")
+    add_custom_target(${target}_net_source_id
+        COMMAND ${CMAKE_COMMAND} "-DROOT=${CMAKE_SOURCE_DIR}" "-DPATHS=${_paths}"
+            "-DOUT=${_dir}/nes_net_source_id.h" -P "${NESRECOMP_NET_RUNNER_ROOT}/net_source_id.cmake"
+        BYPRODUCTS "${_dir}/nes_net_source_id.h"
+        COMMENT "Online identity of ${target}'s sources" VERBATIM)
+    add_dependencies(${target} ${target}_net_source_id)
+    target_include_directories(${target} PRIVATE "${_dir}")
+    target_compile_definitions(${target} PRIVATE NES_NET_HAS_SOURCE_ID=1)
 endfunction()
