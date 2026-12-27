@@ -13,6 +13,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/../recomp_net.cmake")
 # Quick builds by default; release is a named choice (cmake/NesBuildProfile.cmake).
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/NesBuildProfile.cmake")
 
+if(ANDROID AND NOT DEFINED RECOMP_PERSISTENCE_ZLIB)
+    # The NDK's zlib has no uncompress2 at the API levels supported here.
+    set(RECOMP_PERSISTENCE_ZLIB BUNDLED CACHE STRING "zlib provider: AUTO, SYSTEM or BUNDLED")
+endif()
+
 # recomp-ui (launcher + in-game menu, runner/cyc/cyc_ui.h) for windowed
 # targets. NESRECOMP_RECOMP_UI names a checkout; empty uses the calling
 # project's recomp-ui/ submodule when it carries what the cycle host needs
@@ -175,7 +180,13 @@ function(nesrecomp_add_cycle_game target)
         list(APPEND _nes_mod_crcs ${_nes_image_crcs})
         set_property(GLOBAL PROPERTY NESRECOMP_CYC_IMAGES "")
     endif()
-    add_executable(${target} ${NESRECOMP_CYC_SOURCES} ${_nes_program_sources})
+    if(ANDROID)
+        # SDL's activity loads the game as libmain.so (docs/ANDROID.md).
+        add_library(${target} SHARED ${NESRECOMP_CYC_SOURCES} ${_nes_program_sources})
+        set_target_properties(${target} PROPERTIES OUTPUT_NAME main)
+    else()
+        add_executable(${target} ${NESRECOMP_CYC_SOURCES} ${_nes_program_sources})
+    endif()
     if(_nes_images)
         target_compile_definitions(${target} PRIVATE CYC_MULTI_PROGRAM=1)
     endif()

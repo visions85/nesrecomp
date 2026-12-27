@@ -274,25 +274,35 @@ extern "C" void cyc_state_ui_render(void) {
     if (!mode) return;
     if (font) ImGui::PushFont(font);
     ImGuiViewport *vp = ImGui::GetMainViewport();
-    ImVec2 size(std::min(vp->WorkSize.x * .96f, 1200.f), vp->WorkSize.y * .94f);
+#ifdef __ANDROID__
+    const float k = std::max(1.f, vp->WorkSize.y / 480.f);           // for a finger on a small screen
+#else
+    const float k = 1.f;
+#endif
+    ImVec2 size(std::min(vp->WorkSize.x * .96f, 1200.f * k), vp->WorkSize.y * .94f);
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x/2, vp->WorkPos.y + vp->WorkSize.y/2), ImGuiCond_Always, ImVec2(.5f,.5f));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.055f,.07f,.10f,1));
     bool visible = true;
     ImGui::Begin(mode == 1 ? "Save states" : "Rewind", &visible, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    ImGui::SetWindowFontScale(k);
     if (!visible) { mode = 0; ImGui::End(); ImGui::PopStyleColor(); if (font) ImGui::PopFont(); return; }
     if (mode == 1) {
+#ifdef __ANDROID__
+        ImGui::TextWrapped("Tap a slot, then save to it or load it.");
+#else
         ImGui::TextWrapped("Enter / A: load   S / X: save   Escape / B: close");
+#endif
         ImGui::Separator();
-        ImGui::BeginChild("slots", ImVec2(0, -100), true);
-        columns = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / 220), 1, 4);
+        ImGui::BeginChild("slots", ImVec2(0, -100 * k), true);
+        columns = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / (220 * k)), 1, 4);
         float width = (ImGui::GetContentRegionAvail().x - (columns-1)*12.f) / columns;
         for (int i = 0; i < Slots; ++i) {
             ImGui::PushID(i);
             if (i % columns) ImGui::SameLine();
             ImGui::BeginGroup();
             char label[32]; std::snprintf(label, sizeof(label), "Slot %02d%s", i+1, selected==i ? "  selected" : "");
-            if (ImGui::Selectable(label, selected==i, 0, ImVec2(width, 20))) selected=i;
+            if (ImGui::Selectable(label, selected==i, 0, ImVec2(width, 20 * k))) selected=i;
             thumb_image(slots[i].thumb, ImVec2(width, width*TH/TW));
             if (selected == i) {
                 auto lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
@@ -305,12 +315,16 @@ extern "C" void cyc_state_ui_render(void) {
         }
         ImGui::EndChild();
         scroll_selection = false;
-        float button = std::min(190.f, (ImGui::GetContentRegionAvail().x-16)/3);
-        if (ImGui::Button("Save slot", ImVec2(button,36))) save_slot();
+        float button = std::min(190.f * k, (ImGui::GetContentRegionAvail().x-16)/3);
+        if (ImGui::Button("Save slot", ImVec2(button,36 * k))) save_slot();
         ImGui::SameLine();
-        if (ImGui::Button("Load slot", ImVec2(button,36))) load_slot();
+        if (ImGui::Button("Load slot", ImVec2(button,36 * k))) load_slot();
     } else {
+#ifdef __ANDROID__
+        ImGui::TextWrapped("Slide along the bar to a moment.");
+#else
         ImGui::TextWrapped("Left / Right: choose a moment   Enter / A: resume   Escape / B: cancel");
+#endif
         ImGui::Separator();
         if (history.empty()) {
             ImGui::TextWrapped(enabled ? "Play a little longer to build rewind history." : "Rewind is disabled. Enable it in the launcher's settings.");
@@ -319,9 +333,9 @@ extern "C" void cyc_state_ui_render(void) {
             double seconds = (host.frames_done() - e.frame) * host.frame_seconds;
             ImGui::Text("%.1f seconds ago", seconds);
             ImGui::SliderInt("History", &cursor, 0, static_cast<int>(history.size())-1, "");
-            float preview_w = std::min(ImGui::GetContentRegionAvail().x, std::max(100.f, (ImGui::GetContentRegionAvail().y - 200) * TW/TH));
+            float preview_w = std::min(ImGui::GetContentRegionAvail().x, std::max(100.f, (ImGui::GetContentRegionAvail().y - 200 * k) * TW/TH));
             thumb_image(history[cursor].thumb, ImVec2(preview_w, preview_w*TH/TW));
-            float tile = std::min(160.f, (ImGui::GetContentRegionAvail().x-40)/5);
+            float tile = std::min(160.f * k, (ImGui::GetContentRegionAvail().x-40)/5);
             for (int i = std::max(0,cursor-2), end=std::min(static_cast<int>(history.size()),cursor+3); i<end; ++i) {
                 if (i > std::max(0,cursor-2)) ImGui::SameLine();
                 ImGui::PushID(i); ImGui::BeginGroup();
@@ -330,11 +344,11 @@ extern "C" void cyc_state_ui_render(void) {
                 ImGui::Text("%s%.1fs", i==cursor ? "> " : "", (host.frames_done()-history[i].frame)*host.frame_seconds);
                 ImGui::EndGroup(); ImGui::PopID();
             }
-            if (ImGui::Button("Resume here", ImVec2(190,36))) commit_rewind();
+            if (ImGui::Button("Resume here", ImVec2(190 * k,36 * k))) commit_rewind();
         }
     }
     ImGui::SameLine();
-    if (ImGui::Button("Close", ImVec2(110,36))) cyc_state_ui_close();
+    if (ImGui::Button("Close", ImVec2(110 * k,36 * k))) cyc_state_ui_close();
     ImGui::TextWrapped("%s", message.c_str());
     ImGui::End(); ImGui::PopStyleColor();
     if (font) ImGui::PopFont();

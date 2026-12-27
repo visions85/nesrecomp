@@ -193,7 +193,7 @@ static void program_lines(FILE *f)
     fprintf(f, "Program: %s prg=%08X cart=%08X, revision " CYC_BUILD_REVISION "\n", cyc_native_program_name ? cyc_native_program_name : "",
             (unsigned)cyc_native_prg_hash, (unsigned)cyc_native_cart_hash);
 #if defined(__linux__)
-    char exe[1024];
+    char exe[4096];                  /* PATH_MAX: realpath writes up to that */
     struct stat st;
     if (realpath("/proc/self/exe", exe) && stat(exe, &st) == 0) {
         char stamp[32] = "";

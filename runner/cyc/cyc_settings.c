@@ -24,6 +24,10 @@ void cyc_settings_default(CycSettings *s)
     s->integer_scale = 1;
     s->linear_filter = 0;
     s->sharp_filter = 0;
+#ifdef __ANDROID__
+    s->integer_scale = 0;                               /* the whole height of a phone, with even pixels all the same */
+    s->sharp_filter = 1;
+#endif
     s->vsync = 1;
     s->audio_enabled = 1;
     s->audio_synthesis = 0;
@@ -38,6 +42,8 @@ void cyc_settings_default(CycSettings *s)
     s->rewind_depth = 100;
     s->rewind_interval = 4;
     s->bug_checkpoints = 12;
+    s->touch_size = 100;
+    s->touch_opacity = 65;
     s->view_mode = 0;
     s->zapper_mouse = s->zapper_crosshair = 1;
     s->hdpack_enabled = 1;
@@ -130,7 +136,7 @@ static bool parse_hd_resolution(const char *v, int *out)
 }
 #endif
 
-typedef enum { SEC_NONE, SEC_DISPLAY, SEC_AUDIO, SEC_INPUT, SEC_LAUNCHER, SEC_FDS, SEC_KEYS, SEC_PADS, SEC_GAME, SEC_ZAPPER, SEC_NETPLAY, SEC_REWIND } Section;
+typedef enum { SEC_NONE, SEC_DISPLAY, SEC_AUDIO, SEC_INPUT, SEC_LAUNCHER, SEC_FDS, SEC_KEYS, SEC_PADS, SEC_GAME, SEC_ZAPPER, SEC_NETPLAY, SEC_REWIND, SEC_TOUCH } Section;
 
 bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSettingsGame *game)
 {
@@ -157,6 +163,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
             else if (eq_ci(name, "Launcher")) sec = SEC_LAUNCHER;
             else if (eq_ci(name, "Netplay")) sec = SEC_NETPLAY;
             else if (eq_ci(name, "Rewind")) sec = SEC_REWIND;
+            else if (eq_ci(name, "Touch")) sec = SEC_TOUCH;
             else if (eq_ci(name, "FDS")) sec = SEC_FDS;
             else if (eq_ci(name, "Game")) sec = SEC_GAME;
             else if (!strncmp(name, "Keyboard.", 9) || !strncmp(name, "Gamepad.", 8)) {
@@ -215,6 +222,16 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
             else if (eq_ci(key,"Depth")) bad = !parse_int(val,&v) || (s->rewind_depth = clampi(v,4,240), 0);
             else if (eq_ci(key,"Interval")) bad = !parse_int(val,&v) || (s->rewind_interval = clampi(v,1,60), 0);
             else if (eq_ci(key,"BugReportStates")) bad = !parse_int(val,&v) || (s->bug_checkpoints = clampi(v,1,60), 0);
+            break;
+        case SEC_TOUCH:
+            if (eq_ci(key,"Controls")) {
+                if (eq_ci(val,"auto")) s->touch_mode = 0;
+                else if (eq_ci(val,"on")) s->touch_mode = 1;
+                else if (eq_ci(val,"off")) s->touch_mode = 2;
+                else bad = true;
+            }
+            else if (eq_ci(key,"Size")) bad = !parse_int(val,&v) || (s->touch_size = clampi(v,60,150), 0);
+            else if (eq_ci(key,"Opacity")) bad = !parse_int(val,&v) || (s->touch_opacity = clampi(v,10,100), 0);
             break;
         case SEC_INPUT:
             if (eq_ci(key, "GameProfile")) snprintf(s->input_profile, sizeof s->input_profile, "%s", val);
@@ -306,6 +323,8 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
     fprintf(f, "[Launcher]\nSkipLauncher = %d\n", s->skip_launcher);
     fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\nBugReportStates = %d\n", s->rewind_enabled, s->rewind_depth, s->rewind_interval,
             s->bug_checkpoints);
+    fprintf(f, "[Touch]\nControls = %s\nSize = %d\nOpacity = %d\n", s->touch_mode == 1 ? "on" : s->touch_mode == 2 ? "off" : "auto",
+            s->touch_size, s->touch_opacity);
     fprintf(f,"[Netplay]\nPlayerName = %s\n",s->netplay_player_name);
     fprintf(f, "[Zapper]\nMouse = %d\nCrosshair = %d\n", s->zapper_mouse, s->zapper_crosshair);
     fprintf(f, "[FDS]\n# on, off, or default (the game's own setting)\n");

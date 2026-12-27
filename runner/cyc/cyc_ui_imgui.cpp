@@ -14,6 +14,9 @@
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_sdlrenderer2.h"
+#ifdef __ANDROID__
+#include "common/backends/imgui/imgui_touch.h"
+#endif
 
 #include <cstdio>
 
@@ -82,6 +85,14 @@ extern "C" void cyc_ui_process_event(const SDL_Event *ev)
 {
     if (!s_ready) return;
     ImGui::SetCurrentContext(s_ctx);
+    /* The renderer turned the place into the picture's pixels. ImGui asks for
+     * the mouse's own place, but cannot for a finger's. */
+    SDL_Event raw;
+    if (ev->type == SDL_MOUSEMOTION && ev->motion.which == SDL_TOUCH_MOUSEID) {
+        raw = *ev;
+        SDL_GetMouseState(&raw.motion.x, &raw.motion.y);
+        ev = &raw;
+    }
     if (cyc_bug_ui_is_open()) {
         /* Escape closes the box; ImGui's text field would undo the draft. */
         if (ev->type != SDL_KEYDOWN || ev->key.keysym.scancode != SDL_SCANCODE_ESCAPE) ImGui_ImplSDL2_ProcessEvent(ev);
@@ -119,6 +130,10 @@ extern "C" void cyc_ui_render(void)
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
+#ifdef __ANDROID__
+    static ImGuiTouch touch;
+    imgui_touch_frame(touch, io.DisplaySize.y / 540.0f);
+#endif
     recomp_runtime_ui_render_imgui(ui);
     cyc_state_ui_render();
     cyc_bug_ui_render();

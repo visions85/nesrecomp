@@ -18,6 +18,9 @@ void finish(int how) {
     is_open = false;
     result = how;
     message.clear();
+#ifdef __ANDROID__
+    SDL_StopTextInput();             // puts the system's keyboard away
+#endif
 }
 void send() {
     char out[1300] = "", err[1400] = "";
@@ -79,10 +82,16 @@ extern "C" void cyc_bug_ui_render(void) {
     ImFont *font = static_cast<ImFont *>(cyc_state_ui_font());
     if (font) ImGui::PushFont(font);
     const ImGuiViewport *vp = ImGui::GetMainViewport();
+#ifdef __ANDROID__
+    const float scale = std::max(1.f, vp->WorkSize.y / 480.f);       // for a finger; at the top, over the system's keyboard
+    const float at = 0.f;
+#else
     const float scale = std::max(1.f, vp->WorkSize.y / 900.f);       // readable on a 4K screen
+    const float at = .5f;
+#endif
     const ImVec2 size(std::min(vp->WorkSize.x * .94f, 900.f * scale), std::min(vp->WorkSize.y * .8f, 560.f * scale));
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x / 2, vp->WorkPos.y + vp->WorkSize.y / 2),
-                            ImGuiCond_Always, ImVec2(.5f, .5f));
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x / 2, vp->WorkPos.y + vp->WorkSize.y * at),
+                            ImGuiCond_Always, ImVec2(.5f, at));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.055f, .07f, .10f, 1));
     ImGui::Begin("Report a bug", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
@@ -103,7 +112,9 @@ extern "C" void cyc_bug_ui_render(void) {
     if (ImGui::Button("Save report", ImVec2(190 * scale, 36 * scale))) send();
     ImGui::SameLine();
     if (ImGui::Button("Cancel", ImVec2(120 * scale, 36 * scale))) cancel();
+#ifndef __ANDROID__
     ImGui::TextWrapped("Ctrl+Enter / Start: save    Escape / B: cancel");
+#endif
     if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
     ImGui::End();
     ImGui::PopStyleColor();

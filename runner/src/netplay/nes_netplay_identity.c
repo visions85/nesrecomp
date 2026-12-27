@@ -9,6 +9,9 @@
 #include <windows.h>
 #else
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <dlfcn.h>
+#endif
 #endif
 
 #ifndef NESRECOMP_GAME_VERSION
@@ -89,9 +92,16 @@ static int exe_bytes(uint8_t **out, size_t *len)
     DWORD k = GetModuleFileNameA(NULL, path, (DWORD)sizeof(path));
     if (!k || k >= sizeof(path)) return 0;
 #else
+#ifdef __ANDROID__
+    /* The process is Android's app_process; the program is the library this is in. */
+    Dl_info info;
+    if (!dladdr((void *)&exe_bytes, &info) || !info.dli_fname ||
+        (size_t)snprintf(path, sizeof(path), "%s", info.dli_fname) >= sizeof(path)) return 0;
+#else
     ssize_t k = readlink("/proc/self/exe", path, sizeof(path) - 1);
     if (k <= 0) return 0;
     path[k] = 0;
+#endif
 #endif
     f = fopen(path, "rb");
     if (!f) return 0;

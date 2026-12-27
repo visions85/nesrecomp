@@ -78,6 +78,7 @@ typedef struct CycInputProfile {
     const char *game_key[CYC_GAME_BUTTONS];
     const char *game_pad[CYC_GAME_BUTTONS];
     const char *shortcut_pad[CYC_SC_COUNT];
+    const char *touch_label[CYC_GAME_BUTTONS];   /* on-screen controls (cyc_touch.h): NULL has no button there */
 } CycInputProfile;
 
 /* recomp-ui's portable controller-binding encoding (recomp_launcher.h). */

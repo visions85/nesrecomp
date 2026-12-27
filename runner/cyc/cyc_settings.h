@@ -64,6 +64,7 @@ typedef struct CycSettings {
     int hd_resolution;     /* local HD output scale; 0 = pack's original scale */
 #endif
     int audio_synthesis;    /* 0 current/legacy (default), 1 band-limited */
+    int touch_mode, touch_size, touch_opacity; /* [Touch] Controls auto|on|off, Size and Opacity in percent (cyc_touch.h) */
 } CycSettings;
 
 /* A game's own [Game] keys (cyc_host_extras.h load_setting / save_settings). */

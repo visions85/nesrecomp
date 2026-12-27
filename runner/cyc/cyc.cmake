@@ -226,7 +226,7 @@ function(nesrecomp_cyc_enable_sdl target)
         message(STATUS "${target}: SDL2 not found, building headless only")
         return()
     endif()
-    target_sources(${target} PRIVATE ${NESRECOMP_CYC_DIR}/cyc_sdl.c ${NESRECOMP_CYC_DIR}/cyc_input.c
+    target_sources(${target} PRIVATE ${NESRECOMP_CYC_DIR}/cyc_sdl.c ${NESRECOMP_CYC_DIR}/cyc_input.c ${NESRECOMP_CYC_DIR}/cyc_touch.c
         ${NESRECOMP_CYC_DIR}/cyc_settings.c ${NESRECOMP_CYC_DIR}/cyc_tcp.c
         ${NESRECOMP_CYC_DIR}/cyc_chat.c ${NESRECOMP_CYC_DIR}/cyc_affinity.c
         ${NESRECOMP_CYC_DIR}/cyc_shader.c
@@ -279,6 +279,10 @@ function(nesrecomp_cyc_enable_recomp_ui target)
     endif()
     recomp_target_launcher_ui(${target} CONSOLE nes ${boxart})
     recomp_target_runtime_ui_sdlrenderer2(${target})
+    if(ANDROID)
+        # The launcher's fonts and pictures beside the library, for the app package.
+        recomp_stage_launcher_assets(${target} CONSOLE nes)
+    endif()
     target_sources(${target} PRIVATE ${NESRECOMP_CYC_DIR}/cyc_ui_menu.c ${NESRECOMP_CYC_DIR}/cyc_ui_launcher.c
         ${NESRECOMP_CYC_DIR}/cyc_ui_imgui.cpp ${NESRECOMP_CYC_DIR}/cyc_state_ui.cpp ${NESRECOMP_CYC_DIR}/cyc_bug_ui.cpp)
     _nesrecomp_add_recomp_net()

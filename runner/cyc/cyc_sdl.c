@@ -47,6 +47,9 @@
 #define SDL_MAIN_HANDLED
 #endif
 #include <SDL.h>
+#ifdef __ANDROID__
+#include <SDL_system.h>
+#endif
 
 #include "cyc_affinity.h"
 #include "cyc_chat.h"
@@ -82,6 +85,7 @@
 #include "cyc_net.h"
 #endif
 #include "cyc_tcp.h"
+#include "cyc_touch.h"
 #include "cyc_video.h"
 #include "cyc_window_geometry.h"
 #include "recomp_audio.h"
@@ -204,6 +208,16 @@ static void exe_path(char *out, size_t n, const char *name)
     else snprintf(out, n, "%s", name);
 }
 
+/* Android: the app's own "loading" sign over the black screen (the activity's onUnhandledMessage) while there is no picture */
+static void android_loading(bool on)
+{
+#ifdef __ANDROID__
+    SDL_AndroidSendMessage(0x8001, on);
+#else
+    (void)on;
+#endif
+}
+
 int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk *saved_hle,
                       const char **saved_bios)
 {
@@ -213,6 +227,9 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
     if (s_extras) cyc_bindings_profile(&s_set.bind, s_extras->input_profile);
     bool had_config = cyc_settings_load(&s_set, s_set_path, stderr, &GAME_KEYS);
     if (s_extras) cyc_settings_profile(&s_set, s_extras->input_profile);
+#ifdef __ANDROID__
+    s_set.fullscreen = 1;                               /* the only window there is */
+#endif
     /* Preserve legacy Zapper choices without modifying the old keybind file. */
     CycSettings legacy;
     cyc_settings_default(&legacy);
@@ -250,7 +267,9 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
          * its pick comes back in s_set.fds_bios. PLAY commits the Mods
          * screen's selection (the provider's commit) before it returns. */
         const CycFdsBiosLookup bios = { cli_bios, NULL, NULL, cyc_native_fds_bios_crc32 };
+        android_loading(false);
         int r = cyc_ui_launcher(&s_set, s_set_path, s_extras, rom_path, s_fds, &bios, cyc_session_mods_provider());
+        android_loading(r == 0);
         cyc_diagnostics_note("launcher handoff result=%d", r);
         save_settings();
         if (r != 0) return r;
@@ -2093,6 +2112,7 @@ static void show(bool loading, const char *toast_title, const char *toast_body)
 #else
     (void)loading;
 #endif
+    if (!menu_open()) cyc_touch_draw(s_ren);
     cyc_chat_draw(s_ren);                                       /* live chat (cyc_chat.h), under the menu */
 #ifdef CYC_WITH_RECOMP_UI
     cyc_ui_render();
@@ -2326,6 +2346,7 @@ int cyc_sdl_main(const char *title_in, int scale)
     s_win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, win_w, win_h,
                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (s_hidden ? SDL_WINDOW_HIDDEN : 0));
     s_ren = NULL;
+    cyc_touch_start(s_extras ? s_extras->input_profile : NULL);   /* before the renderer: it moves the fingers it sees */
     if (!create_renderer() || !ensure_texture(w, h)) {
         char message[700]; snprintf(message, sizeof(message), "Could not create the game window or renderer: %s", SDL_GetError());
         cyc_diagnostics_error("%s\n", message);
@@ -2346,6 +2367,7 @@ int cyc_sdl_main(const char *title_in, int scale)
         SDL_SetWindowSize(s_win, initial_w * s_set.window_scale, logical_h() * s_set.window_scale);
     }
     SDL_RendererInfo renderer = {0}; SDL_GetRendererInfo(s_ren, &renderer);
+    android_loading(false);
     cyc_diagnostics_note("game window ready driver=%s renderer=%s flags=%u texture=%dx%d displays=%d",
         SDL_GetCurrentVideoDriver(), renderer.name ? renderer.name : "unknown", renderer.flags, w, h, SDL_GetNumVideoDisplays());
     /* From here a width request waits for the frame boundary; Fit follows
@@ -2458,7 +2480,7 @@ int cyc_sdl_main(const char *title_in, int scale)
         cyc_tcp_poll();
         tcp_tick();
         SDL_Event ev;
-        bool open = menu_open();
+        bool open = menu_open(), back_pressed = false;
         while (SDL_PollEvent(&ev)) {
             /* The fullscreen chord belongs to the window, including while
              * the runtime menu is open; it must not also accept a menu row. */
@@ -2513,7 +2535,9 @@ int cyc_sdl_main(const char *title_in, int scale)
 #endif
                     && dev_key(ev.key.keysym.scancode)) continue;
 #endif
-                if (open) menu_nav_key(&ev.key);
+                /* Android's Back: down and up can come in one go, too short for the key's state */
+                if (ev.key.keysym.scancode == SDL_SCANCODE_AC_BACK) { if (!ev.key.repeat) back_pressed = true; }
+                else if (open) menu_nav_key(&ev.key);
             } else if (ev.type == SDL_CONTROLLERBUTTONDOWN && open) {
                 menu_nav_button(ev.cbutton.button);
             }
@@ -2532,6 +2556,9 @@ int cyc_sdl_main(const char *title_in, int scale)
                 if (s_game_hold[p][b]) st.game_buttons[p] |= 1u << b;
         for (int i = 0; i < CYC_SC_COUNT; ++i)
             if (s_sc_hold[i]) st.shortcut[i] = true;
+        cyc_touch_configure(s_set.touch_mode, s_set.touch_size, s_set.touch_opacity);
+        cyc_touch_apply(&st, !open && !s_review_paused);
+        if (back_pressed) st.shortcut[CYC_SC_MENU] = true;
         capture_step(&in, &st);   /* the game's button config listening (cyc_mod_input_capture) */
         bool edge[CYC_SC_COUNT];
         for (int i = 0; i < CYC_SC_COUNT; ++i) {
@@ -2937,6 +2964,7 @@ int cyc_sdl_main(const char *title_in, int scale)
     rp_sdl2_destroy(s_pres);   /* before its renderer */
     s_pres = NULL;
     s_tex_ok = false;
+    cyc_touch_stop();
     SDL_DestroyRenderer(s_ren);
     SDL_DestroyWindow(s_win);
     SDL_Quit();

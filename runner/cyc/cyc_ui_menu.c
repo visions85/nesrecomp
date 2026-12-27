@@ -10,6 +10,7 @@
 #include "cyc_bug_report.h"
 #include "cyc_settings.h"
 #include "cyc_video.h"
+#include "cyc_touch.h"
 
 #include "cyc_core.h"
 #include "cyc_disk_action.h"
@@ -50,6 +51,7 @@ static char s_shortcut_key[CYC_SC_COUNT][24];
 static uint64_t s_quit_armed;
 static const char *const s_synthesis_choices[] = { "Legacy (default)", "Band-limited" };
 /* LinearFilter / SharpFilter as one choice (recomp-ui's launcher shows the same three). */
+static const char *const s_touch_choices[] = { "Automatic", "Always", "Never" };
 static const char *const s_scaling_filter_choices[] = { "Nearest", "Linear", "Sharp" };
 #ifdef NESRECOMP_CYCLE_HDPACK
 static const int s_hd_resolution_values[] = {0, 1, 2, 4, 8, 16, 32, 64};
@@ -321,6 +323,10 @@ static int get_value(void *ctx, const RecompRuntimeUiItem *it, int *out)
     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) *out = s->integer_scale;
     else if (is_key(it, "cyc.scaling_filter")) *out = s->sharp_filter ? 2 : s->linear_filter ? 1 : 0;
     else if (is_key(it, "cyc.vsync")) *out = s->vsync;
+    else if (is_key(it, "cyc.launcher")) *out = !s->skip_launcher;
+    else if (is_key(it, "cyc.touch.mode")) *out = s->touch_mode;
+    else if (is_key(it, "cyc.touch.size")) *out = s->touch_size;
+    else if (is_key(it, "cyc.touch.opacity")) *out = s->touch_opacity;
     else if (is_key(it, "cyc.crop_left")) *out = cyc_video_crop_left(s->crop_left != 0);   /* off in widescreen */
 #ifdef NESRECOMP_CYCLE_HDPACK
     else if (is_key(it, "cyc.hd.resolution")) *out = s->hd_resolution;
@@ -370,6 +376,10 @@ static int set_value(void *ctx, const RecompRuntimeUiItem *it, int v)
     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) s->window_scale = v < 1 ? 1 : v > 8 ? 8 : v;
     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) s->integer_scale = v != 0;
     else if (is_key(it, "cyc.scaling_filter")) { s->linear_filter = v == 1; s->sharp_filter = v == 2; }
+    else if (is_key(it, "cyc.launcher")) s->skip_launcher = !v;
+    else if (is_key(it, "cyc.touch.mode")) s->touch_mode = v < 0 || v > 2 ? 0 : v;
+    else if (is_key(it, "cyc.touch.size")) s->touch_size = v < 60 ? 60 : v > 150 ? 150 : v;
+    else if (is_key(it, "cyc.touch.opacity")) s->touch_opacity = v < 10 ? 10 : v > 100 ? 100 : v;
     else if (is_key(it, "cyc.vsync")) s->vsync = v != 0;   /* the window loop applies it each frame */
     else if (is_key(it, "cyc.crop_left")) s->crop_left = v != 0;   /* the next present */
 #ifdef NESRECOMP_CYCLE_HDPACK
@@ -580,6 +590,15 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
         add(s_shortcut_key[i], "Controls", s_shortcut_label[i], "Change bindings in the launcher's Controls page.",
             RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     }
+    if (cyc_touch_available()) {
+        add("cyc.touch.mode", "Touch controls", "On-screen controls",
+            "Automatic hides them while you play with a controller or keyboard. A touch brings them back.",
+            RECOMP_RUNTIME_UI_CHOICE, 0, 2, 1, s_touch_choices, 3, NULL);
+        add("cyc.touch.size", "Touch controls", "Size", "Percent of the usual size.",
+            RECOMP_RUNTIME_UI_INT, 60, 150, 10, NULL, 0, NULL);
+        add("cyc.touch.opacity", "Touch controls", "Visibility", "How clearly they are drawn over the game, in percent.",
+            RECOMP_RUNTIME_UI_INT, 10, 100, 10, NULL, 0, NULL);
+    }
     if (x && x->menu_items)
         /* Game-defined additions follow the host's controls. */
         for (size_t i = 0; i < x->menu_item_count; ++i)
@@ -595,6 +614,9 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
     }
     add("cyc.quit", "System", "Quit", "Close the game (the disk save is written first).", RECOMP_RUNTIME_UI_ACTION,
         0, 0, 0, NULL, 0, NULL);
+#ifdef __ANDROID__   /* (no --launcher to bring it back with) */
+    add("cyc.launcher", "System", "Show the launcher at start", "The window with your games and settings.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+#endif
     add("cyc.states", "System", "Save states", "Browse twelve save slots with thumbnails (F7).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     add("cyc.rewind", "System", "Rewind", "Choose an earlier moment and resume there (F8).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     add("cyc.bug_report", "System", "Report a bug", "Freeze the game, describe the problem and save it with the last save states (F9).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
@@ -621,6 +643,11 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
         std.features |= RECOMP_RUNTIME_UI_STANDARD_VIEW_MODE;
         std.view_modes = x->view_modes;
     }
+#ifdef __ANDROID__
+    /* A phone's only window is the whole screen, and its menu is worked with a finger. */
+    std.features &= ~(RECOMP_RUNTIME_UI_STANDARD_FULLSCREEN | RECOMP_RUNTIME_UI_STANDARD_WINDOW_SCALE);
+#endif
+    if (cyc_touch_available()) std.menu.presentation_flags |= RECOMP_RUNTIME_UI_PRESENTATION_TOUCH_FRIENDLY;
     std.extra_items = s_items;
     std.extra_item_count = s_item_count;
     s_ui = recomp_runtime_ui_create_standard(&std);
