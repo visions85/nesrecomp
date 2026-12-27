@@ -889,8 +889,9 @@ static uint8_t *alloc_padded(const uint8_t *src, size_t len, uint32_t *out_alloc
 
 bool hw_prg_modified;
 bool hw_prg_data_modified;
-static bool prg_hash_valid;
+static bool prg_hash_valid, prg_pointer_out;
 static uint32_t prg_hash_cached;
+void hw_prg_written(bool held) { prg_hash_valid = false; if (held) prg_pointer_out = true; }
 
 #if NESRECOMP_NATIVE_PRG_GUARDS
 uint64_t hw_prg_guard_epoch;
@@ -962,7 +963,7 @@ bool cyc_load_ines(const uint8_t *image, size_t size)
     hw_prg_modified = false;
     hw_prg_data_modified = false;
     hw_rom_reads_refresh();
-    prg_hash_valid = false;
+    prg_hash_valid = prg_pointer_out = false;
 #if NESRECOMP_NATIVE_PRG_GUARDS
     hw_prg_guard_load();
 #endif
@@ -1109,12 +1110,14 @@ bool cyc_nvram_import(unsigned region, const void *buffer, size_t size) {
 
 uint32_t cyc_prg_hash(void)
 {
-    /* A mod can retain a writable PRG pointer; keep hashing that domain on
-     * every request. Ordinary cartridges and FDS BIOS are immutable. */
-    if(prg_hash_valid&&!hw_prg_modified&&!hw_prg_data_modified)return prg_hash_cached;
+    /* A mod can retain a writable PRG pointer; then hash on every request.
+     * Otherwise the image only changes through hw_prg_written()'s callers and
+     * hw_cart_expand_prg: every save state asks, and a large image takes longer
+     * than a frame. */
+    if(prg_hash_valid&&!prg_pointer_out)return prg_hash_cached;
     uint32_t h = 2166136261u;
     for (uint32_t i = 0; i < hw_cart.prg_len; i++) h = (h ^ hw_cart.prg[i]) * 16777619u;
-    if(!hw_prg_modified&&!hw_prg_data_modified){prg_hash_cached=h;prg_hash_valid=true;}
+    if(!prg_pointer_out){prg_hash_cached=h;prg_hash_valid=true;}
     return h;
 }
 

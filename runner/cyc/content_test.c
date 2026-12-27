@@ -98,6 +98,9 @@ int main(void) {
     const uint32_t original_prg_hash=cyc_prg_hash();
     CHECK(cyc_prg_hash()==original_prg_hash);
     size_t n = 99;
+    const uint8_t *seen = cyc_mod_prg_data(&n);   /* reading marks nothing: the image counts as the original and its hash stays kept */
+    CHECK(seen && n == 16384 && !hw_prg_modified && cyc_prg_hash()==original_prg_hash);
+    n = 99;
     CHECK(cyc_mod_isolate_begin());
     CHECK(!cyc_mod_prg_data_rw(&n) && n == 0 && !hw_prg_modified);
     CHECK(!cyc_mod_chr_poke(0x0412, 0xA5));

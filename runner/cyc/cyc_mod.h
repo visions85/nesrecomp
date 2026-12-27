@@ -115,6 +115,9 @@ unsigned cyc_mod_prg_redirect_count(void);
  * SNROM SRAM views remain eligible because they validate physical RAM bytes
  * and never fold external ROM data. Image files on disk are never changed. */
 uint8_t *cyc_mod_prg_data_rw(size_t *size);
+/* The same bytes to read only. Nothing is marked as modified: native code goes on
+ * running and the image's checksum stays known. NULL for a disk or without PRG. */
+const uint8_t *cyc_mod_prg_data(size_t *size);
 /* Replace a geometry-preserving PRG+CHR-ROM payload atomically after its
  * package verification. CHR RAM is retained. Native PRG guards admit
  * exact-byte validated chunks; escaped writable pointers remain excluded.

@@ -232,10 +232,17 @@ uint8_t cyc_mod_peek(uint16_t addr)
 
 bool cyc_mod_peek_ok(uint16_t addr, uint8_t *value) { return cyc_debug_peek(addr, value); }
 
+const uint8_t *cyc_mod_prg_data(size_t *size) {
+    if (size) *size = 0;
+    if (s_open || hw_cart.mapper == NES_FDS_MAPPER || !hw_cart.prg) return NULL;
+    if (size) *size = hw_cart.prg_len;
+    return hw_cart.prg;
+}
 uint8_t *cyc_mod_prg_data_rw(size_t *size) {
     if (size) *size = 0;
     if (s_open || hw_cart.mapper == NES_FDS_MAPPER || !hw_cart.prg) return NULL;
     hw_prg_modified = true;
+    hw_prg_written(true);
 #if NESRECOMP_NATIVE_PRG_GUARDS
     hw_prg_guard_write(true);
 #endif
@@ -247,7 +254,7 @@ bool cyc_mod_apply_cart_payload(const uint8_t *payload, size_t size) {
     if(s_open || hw_cart.mapper==NES_FDS_MAPPER || !payload || !hw_cart.prg ||
        size!=(size_t)hw_cart.prg_len+chr_rom || (chr_rom && !hw_cart.chr))return false;
     if(memcmp(hw_cart.prg,payload,hw_cart.prg_len)) {
-        memcpy(hw_cart.prg,payload,hw_cart.prg_len);hw_prg_modified=true;
+        memcpy(hw_cart.prg,payload,hw_cart.prg_len);hw_prg_modified=true;hw_prg_written(false);
 #if NESRECOMP_NATIVE_PRG_GUARDS
         hw_prg_guard_write(false);
 #endif
@@ -284,6 +291,7 @@ bool cyc_mod_apply_cart_data_payload(const uint8_t *payload, size_t size) {
     if (changed) {
         memcpy(hw_cart.prg, payload, hw_cart.prg_len);
         hw_prg_data_modified = true;
+        hw_prg_written(false);
         hw_rom_reads_refresh();
 #if NESRECOMP_NATIVE_PRG_GUARDS
         hw_prg_guard_write(false);

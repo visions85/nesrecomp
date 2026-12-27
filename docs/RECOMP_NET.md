@@ -95,9 +95,10 @@ driver's (`NES_RB_*`, e.g. `NES_RB_SNAP_DEPTH`, `NES_RB_TIP_RUNWAY`,
 
 ## Dependencies
 
-ICE (`NESRECOMP_NET_ICE`) still builds libjuice into recomp-net, but the NES
-host does not start an ICE session; on Windows the build supplies the narrow
-mutex/error-code shim for it. Windows and macOS builds of the rollback stack
+ICE (`NESRECOMP_NET_ICE`, off by default) builds libjuice (MPL-2.0) into
+recomp-net. Matches from the online lobby need it: without it the lobby refuses
+every start ("not connected over ICE"). LAN and direct IP do not use it. On
+Windows the build supplies the narrow mutex/error-code shim for it. Windows and macOS builds of the rollback stack
 have not been verified.
 
 ## Input and preboot contract

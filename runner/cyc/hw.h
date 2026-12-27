@@ -220,6 +220,9 @@ bool hw_prg_is_rom(uint16_t addr);
 /* Trusted content tools edited PRG; ordinary native ROM dispatch is unsafe.
  * Qualified guards can still admit exact original instruction bytes. */
 extern bool hw_prg_modified;
+/* The PRG image has just changed (the checksum is worked out anew), or, held: a
+ * writable pointer to it is out, and it may change at any time without a word. */
+void hw_prg_written(bool held);
 extern bool hw_prg_data_modified;
 /* True while a ROM byte the recompiler folded to a constant may differ from
  * what the CPU reads at that address: a data overlay changed PRG bytes that
