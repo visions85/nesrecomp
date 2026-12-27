@@ -257,6 +257,12 @@ const RecompLauncherCNetplayCallbacks *nes_host_lobby_init(const char *game_name
     return recomp_netplay_host_callbacks();
 }
 
+void nes_host_lobby_rom(const char *rom_path)
+{
+    if (s_inited && nes_netplay_identity_set_rom_file(rom_path))
+        rnet_lobby_set_disc_fp(nes_netplay_identity_rom_sha256());
+}
+
 int nes_host_lobby_config_from_launch(const RecompLauncherCNetplayLaunch *l,
                                       NesNetplayConfig *c)
 {

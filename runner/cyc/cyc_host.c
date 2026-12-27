@@ -1360,9 +1360,9 @@ static int host_main(int argc, char **argv) {
     }
 #endif
     cyc_mod_set_headless(headless);
-    if (!rom_path) {
+    if (headless && !rom_path) {      /* a window: cyc_sdl_prelaunch, once config.ini is read */
         const CycHostExtras *x = cyc_session_extras();
-        if (x && x->find_rom) rom_path = x->find_rom(x->ctx);
+        if (x && x->find_rom) rom_path = x->find_rom(x->ctx, NULL);
     }
     if (headless && mods_root) {
         char err[512];

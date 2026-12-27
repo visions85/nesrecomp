@@ -12,6 +12,9 @@ extern "C" {
  * (may be NULL) is hashed for the content fingerprint. */
 const RecompLauncherCNetplayCallbacks *nes_host_lobby_init(const char *game_name,
                                                            const char *rom_path);
+/* The image was chosen after init, in the launcher: hash it for the content
+ * fingerprint of the rooms from now on. */
+void nes_host_lobby_rom(const char *rom_path);
 void nes_host_lobby_shutdown(void);
 /* A launch -> the runner's session config (session image from the caps). */
 int  nes_host_lobby_config_from_launch(const RecompLauncherCNetplayLaunch *l,

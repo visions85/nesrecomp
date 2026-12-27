@@ -25,6 +25,10 @@
 static int s_net_returned;
 static char s_net_error[96];
 void cyc_ui_net_returned(const char *why){s_net_returned=1;snprintf(s_net_error,sizeof s_net_error,"%s",why?why:"");}
+/* An image picked in the launcher: the lobby learns which one this build runs. */
+#if !(defined(CYC_MULTI_IMAGE) && NESRECOMP_ENABLE_MODS) && defined(RECOMP_LAUNCHER_HAS_VERIFIED_ROM_CHANGED)
+static int rom_verified(const char *path){if(path)nes_host_lobby_rom(path);return 1;}
+#endif
 #endif
 
 #include <SDL.h>
@@ -276,7 +280,12 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
     gi.has_vsync = 1;
     /* a game's view modes are a runtime-menu row (live), not a launcher toggle */
     gi.widescreen_supported = 0;
+#ifdef RECOMP_LAUNCHER_HAS_GAME_FILES
+    gi.game_files = extras ? extras->game_files : NULL;      /* the title's list of files, with its pickers */
+    gi.disc_selection_locked = extras && extras->find_rom && !gi.game_files;
+#else
     gi.disc_selection_locked = extras && extras->find_rom;   /* the title found its cartridge: no picker */
+#endif
     gi.config_path = settings_path;
     char *base = SDL_GetBasePath();
 #ifdef CYC_GAME_PASSWORD_SAVE
@@ -309,6 +318,8 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
     gi.mods = (const RecompLauncherCModProvider *)cyc_diagnostics_provider(mods);
 #if defined(CYC_MULTI_IMAGE) && NESRECOMP_ENABLE_MODS && defined(RECOMP_LAUNCHER_HAS_VERIFIED_ROM_CHANGED)
     gi.verified_rom_changed_cb = nes_mod_runtime_retarget_c;
+#elif defined(NES_HOST_HAS_RECOMP_UI) && defined(RECOMP_LAUNCHER_HAS_VERIFIED_ROM_CHANGED)
+    gi.verified_rom_changed_cb = rom_verified;
 #endif
     gi.default_settings = &defaults;
     gi.assist_binding_labels = shortcut_labels;

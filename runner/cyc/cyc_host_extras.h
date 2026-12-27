@@ -70,6 +70,7 @@ extern "C" {
 
 struct RecompRuntimeUiItem;
 struct RecompRuntimeUiCallbacks;
+struct RecompLauncherCGameFiles;
 struct CycInputProfile;
 
 typedef struct {
@@ -148,12 +149,22 @@ typedef struct CycHostExtras {
     /* Lines for a bug report (cyc_bug_report.h): where the player is, in the
      * title's own words. Called between frames; must not change the machine. */
     void (*report_info)(void *ctx, FILE *f);
-    /* The title finds its cartridge itself: called once, before the launcher,
-     * when the command line names no image. Return its path (kept for the
-     * run) or NULL. Read the title's options with cyc_session_option_value;
-     * they are not applied yet. A title that sets this owns the choice: the
-     * launcher then has no way to pick another file. */
-    const char *(*find_rom)(void *ctx);
+    /* The title finds its files itself. Called once, before the launcher, with
+     * the image the command line names or NULL; returns the image to start
+     * (kept for the run), or NULL when there is none. A window calls it after
+     * load_setting, a headless run only when the command line names no image.
+     * Read the title's options with cyc_session_option_value; they are not
+     * applied yet. A title that sets this owns the choice: the launcher then
+     * has no way to pick another file, unless game_files lists them. */
+    const char *(*find_rom)(void *ctx, const char *given);
+    /* The files the launcher lists and lets the player pick, each checked and
+     * remembered by the title (recomp_launcher.h RecompLauncherCGameFiles). */
+    const struct RecompLauncherCGameFiles *game_files;
+    /* Every file the title needs is there. While one is not, the launcher
+     * opens although it is set to be skipped. TELL: the window starts without
+     * the launcher; say what is missing when the answer is false (the run
+     * then ends with status 2). */
+    bool (*files_ready)(void *ctx, bool tell);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

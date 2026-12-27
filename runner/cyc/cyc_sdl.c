@@ -223,6 +223,9 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
         if (!(s_set.zapper_keys & 2) && (legacy.zapper_keys & 2)) s_set.zapper_crosshair = legacy.zapper_crosshair;
     }
     if (!had_config) save_settings();
+    static bool found;                /* once a run: a match that ends comes back here */
+    if (!found && s_extras && s_extras->find_rom) *rom_path = s_extras->find_rom(s_extras->ctx, *rom_path);
+    found = true;
     s_fds = looks_fds(*rom_path);
     /* Explicit catalogs use the same path in the launcher and direct SDL QA.
      * Otherwise retain the catalog beside the executable. */
@@ -240,7 +243,8 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
 #ifdef CYC_WITH_RECOMP_UI
     const char *no = getenv("NESRECOMP_NO_LAUNCHER");
     extern bool cyc_sdl_force_launcher;
-    if (cyc_sdl_force_launcher || (!(no && *no && *no != '0') && !s_set.skip_launcher)) {
+    const bool ready = !s_extras || !s_extras->files_ready || s_extras->files_ready(s_extras->ctx, false);
+    if (cyc_sdl_force_launcher || (!(no && *no && *no != '0') && (!s_set.skip_launcher || !ready))) {
         cyc_sdl_force_launcher=false;
         /* The launcher's BIOS state runs the host's own lookup (cyc_fds_bios.h);
          * its pick comes back in s_set.fds_bios. PLAY commits the Mods
@@ -255,6 +259,7 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
 #else
     (void)cli_bios;
 #endif
+    if (s_extras && s_extras->files_ready && !s_extras->files_ready(s_extras->ctx, true)) return 2;
     SDL_version linked; SDL_GetVersion(&linked);
     cyc_diagnostics_note("settings scale=%d fullscreen=%d integer=%d linear=%d audio=%d volume=%d skip_launcher=%d view=%d SDL=%u.%u.%u platform=%s",
         s_set.window_scale, s_set.fullscreen, s_set.integer_scale, s_set.sharp_filter ? 2 : s_set.linear_filter,
