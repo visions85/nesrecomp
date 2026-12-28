@@ -70,7 +70,7 @@ static void layout(int w, int h)
         {m + s, H - m - u * 0.52f}, {W - m - s, H - m - u * 0.52f},                       /* L, R */
         {W - m - u * 0.40f, H - m - u * 0.30f}, {W - m - u * 0.205f, H - m - u * 0.375f},  /* X, Y */
         {W - m - u * 0.44f, H - m - s}};                                                 /* Z */
-    for (int i = 0; i < CYC_GAME_BUTTONS; ++i) {
+    for (int i = 0; i < CYC_GAME_BUTTONS_MAIN; ++i) {
         const char *label = s_profile ? s_profile->touch_label[i] : NULL;
         if (label) place(CYC_INPUT_BUTTONS + i, at[i].x, at[i].y, s, SHAPE_ROUND, label);
     }

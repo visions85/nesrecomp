@@ -141,8 +141,14 @@ prefixes.
 2); `GAME_BUTTONS 4` and `5` add Y and Z. Their bindings appear in the
 launcher's controls and config.ini (`x`, `y`, `z`), input routes accept `X`, `Y`
 and `Z` in `X<n>:` lines, and `nes_input_game_buttons()` reports them as
-`CYC_GAME_X`, `CYC_GAME_Y` and `CYC_GAME_Z`. Online input rows carry only L and
-R, so X, Y and Z read as released in a netplay room.
+`CYC_GAME_X`, `CYC_GAME_Y` and `CYC_GAME_Z`. `GAME_BUTTONS 6` to `15` add E1 to
+E10 (`e1` .. in config.ini, `E1` .. in input routes, `CYC_GAME_E(n)`); the
+launcher's controls and the touch controls do not list these, so the game offers
+their bindings itself (`cyc_mod_input_capture`). The input profile's
+`stick_first` makes the right stick hold eight game buttons by its direction,
+and `tap` names those that share a controller button with a shortcut's chord
+(they act when it is let go). Online input rows carry only L and R, so the
+others read as released in a netplay room.
 
 Windowed cartridge games with battery storage automatically load and atomically
 save `<executable dir>/saves/<ROM stem>.sav`. Headless runs persist only with

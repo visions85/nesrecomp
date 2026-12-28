@@ -241,7 +241,7 @@ void cyc_mod_set_video_host(const CycModVideoHost *host);
  *   included), saved. All callable from frame_end or a hook site; without a
  *   window every call fails. Bindings are this machine's own: online play
  *   allows them. */
-#define CYC_MOD_INPUT_ACTIONS 13
+#define CYC_MOD_INPUT_ACTIONS 23
 int  cyc_mod_input_family(void);
 bool cyc_mod_input_binding(int player, int action, int *key, int *pad);
 bool cyc_mod_input_key_name(int key, char *out, size_t cap);

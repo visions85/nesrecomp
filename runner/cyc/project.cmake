@@ -261,10 +261,10 @@ function(nesrecomp_add_cycle_game target)
         endif()
     endif()
     if(CYC_GAME_BUTTONS)
-        # Host-only game actions beside the NES pad: 2 (L, R; the default) to 5 (+ X, Y, Z);
-        # X, Y and Z are offline only.
-        if(NOT CYC_GAME_BUTTONS MATCHES "^[2345]$")
-            message(FATAL_ERROR "GAME_BUTTONS must be 2 to 5")
+        # Host-only game actions beside the NES pad: 2 (L, R; the default) to 5 (+ X, Y, Z) and
+        # 6 to 15 (+ E1 to E10); all but L and R are offline only.
+        if(NOT CYC_GAME_BUTTONS MATCHES "^([2-9]|1[0-5])$")
+            message(FATAL_ERROR "GAME_BUTTONS must be 2 to 15")
         endif()
         target_compile_definitions(${target} PRIVATE CYC_GAME_BUTTONS=${CYC_GAME_BUTTONS})
     endif()

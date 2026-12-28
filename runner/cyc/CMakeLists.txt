@@ -172,6 +172,13 @@ if(SDL2_FOUND)
     target_compile_definitions(cyc_input_four_test PRIVATE SDL_MAIN_HANDLED CYC_INPUT_PLAYERS=4 _CRT_SECURE_NO_WARNINGS NESRECOMP_CYCLE_HDPACK=1)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/input-four")
     add_test(NAME cyc_input_four_test COMMAND cyc_input_four_test "${CMAKE_CURRENT_BINARY_DIR}/input-four")
+    # all fifteen game actions, the right stick's eight directions and the clicks shared with a chord
+    add_executable(cyc_input_buttons_test input_test.c cyc_input.c cyc_settings.c)
+    target_include_directories(cyc_input_buttons_test PRIVATE ${NESRECOMP_CYC_INCLUDE_DIRS})
+    target_link_libraries(cyc_input_buttons_test PRIVATE SDL2::SDL2)
+    target_compile_definitions(cyc_input_buttons_test PRIVATE SDL_MAIN_HANDLED CYC_GAME_BUTTONS=15 _CRT_SECURE_NO_WARNINGS NESRECOMP_CYCLE_HDPACK=1)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/input-buttons")
+    add_test(NAME cyc_input_buttons_test COMMAND cyc_input_buttons_test "${CMAKE_CURRENT_BINARY_DIR}/input-buttons")
     # The window itself, on the standalone interpreter host: production and dev
     # builds, driven over TCP on a hidden window, SDL dummy video (never the desktop)
     # by tools/cyc/test_cyc_window.py. -DNESRECOMP_RECOMP_UI=<recomp-ui> adds the

@@ -491,6 +491,7 @@ static uint32_t parse_game_buttons(const char *s) {
         if (name_is(s, n, "X") && CYC_GAME_BUTTONS > 2) bits |= 4u;
         if (name_is(s, n, "Y") && CYC_GAME_BUTTONS > 3) bits |= 8u;
         if (name_is(s, n, "Z") && CYC_GAME_BUTTONS > 4) bits |= 16u;
+        if ((*s == 'E' || *s == 'e') && n > 1 && atoi(s + 1) >= 1 && atoi(s + 1) + 5 <= CYC_GAME_BUTTONS) bits |= CYC_GAME_E(atoi(s + 1));
         s += n;
     }
     return bits;

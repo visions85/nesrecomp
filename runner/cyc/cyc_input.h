@@ -47,16 +47,19 @@ extern "C" {
 #define CYC_INPUT_MAX_PADS 8
 #define CYC_INPUT_PAD_AXES 6     /* SDL_CONTROLLER_AXIS_MAX */
 /* Optional host-only game actions beside the NES pad: L and R, plus an
- * opt-in X, Y and Z (GAME_BUTTONS 3-5 in nesrecomp_add_cycle_game). They
- * reach nes_input_game_buttons() offline, in replays and input routes; online
- * input carries only L and R (10-bit rows), so X, Y and Z read 0 in a netplay room. */
+ * opt-in X, Y and Z (GAME_BUTTONS 3-5 in nesrecomp_add_cycle_game) and E1 to
+ * E10 (6-15). They reach nes_input_game_buttons() offline, in replays and input
+ * routes; online input carries only L and R (10-bit rows), so the others read 0
+ * in a netplay room. */
 #ifndef CYC_GAME_BUTTONS
 #define CYC_GAME_BUTTONS 2
 #endif
-#if CYC_GAME_BUTTONS < 2 || CYC_GAME_BUTTONS > 5
-#error CYC_GAME_BUTTONS must be 2 to 5
+#if CYC_GAME_BUTTONS < 2 || CYC_GAME_BUTTONS > 15
+#error CYC_GAME_BUTTONS must be 2 to 15
 #endif
 enum { CYC_GAME_L = 1u, CYC_GAME_R = 2u, CYC_GAME_X = 4u, CYC_GAME_Y = 8u, CYC_GAME_Z = 16u };
+#define CYC_GAME_E(n) (1u << (4 + (n)))          /* E1 (n = 1) to E10 */
+#define CYC_GAME_BUTTONS_MAIN (CYC_GAME_BUTTONS < 5 ? CYC_GAME_BUTTONS : 5)   /* L to Z: the launcher and the touch controls have these */
 
 typedef enum {
     CYC_SC_DISK,
@@ -79,6 +82,11 @@ typedef struct CycInputProfile {
     const char *game_pad[CYC_GAME_BUTTONS];
     const char *shortcut_pad[CYC_SC_COUNT];
     const char *touch_label[CYC_GAME_BUTTONS];   /* on-screen controls (cyc_touch.h): NULL has no button there */
+    /* The right stick holds one of eight game buttons, by its direction: this one (an index) up, the next up-right, and on
+     * clockwise. 0: none. A player who bound the right stick to anything keeps it for that. */
+    int stick_first;
+    /* Game buttons (a mask) whose controller button is also part of a shortcut's chord (cyc_input_taps). */
+    uint32_t tap;
 } CycInputProfile;
 
 /* recomp-ui's portable controller-binding encoding (recomp_launcher.h). */
@@ -102,6 +110,7 @@ typedef struct {
     CycBinding shortcut[CYC_SC_COUNT];
     CycBinding game_button[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS];
     unsigned shortcut_off;                     /* bitmask to deactivate CycShortcuts the system cannot use */
+    int stick_first;                           /* the profile's */
 } CycBindings;
 
 void cyc_bindings_default(CycBindings *b);
@@ -153,6 +162,7 @@ typedef struct {
     bool    shortcut[CYC_SC_COUNT];            /* held this frame */
     int     player_pad[CYC_INPUT_PLAYERS];     /* index into the frame's pads, -1 none */
     uint32_t game_buttons[CYC_INPUT_PLAYERS];  /* CYC_GAME_*; never latched by the NES */
+    uint32_t game_pad[CYC_INPUT_PLAYERS];      /* those of them a controller button holds, and no key */
 } CycInputState;
 
 /* Which pad each gamepad-source player reads: its device GUID if connected,
@@ -160,6 +170,13 @@ typedef struct {
 void cyc_input_assign(const CycBindings *b, const CycInputFrame *f, int player_pad[CYC_INPUT_PLAYERS]);
 
 void cyc_input_eval(const CycBindings *b, const CycInputFrame *f, CycInputState *out);
+
+/* Game buttons whose controller button is also part of a shortcut's chord (a click of the right stick, with the left stick's
+ * the Menu): which of the two is meant shows only when it is let go. Such a button is held for a moment then, and not at all
+ * when a chord took it meanwhile. A key acts at once, as every other button. Call after cyc_input_eval, once per loop. */
+#define CYC_INPUT_TAP_FRAMES 3
+typedef struct { uint32_t held[CYC_INPUT_PLAYERS], taken[CYC_INPUT_PLAYERS]; uint8_t left[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS]; } CycInputTaps;
+void cyc_input_taps(CycInputTaps *t, const CycBindings *b, uint32_t mask, const CycInputFrame *f, CycInputState *st);
 
 #ifdef __cplusplus
 }

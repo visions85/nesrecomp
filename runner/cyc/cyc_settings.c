@@ -138,8 +138,37 @@ static bool parse_hd_resolution(const char *v, int *out)
 
 typedef enum { SEC_NONE, SEC_DISPLAY, SEC_AUDIO, SEC_INPUT, SEC_LAUNCHER, SEC_FDS, SEC_KEYS, SEC_PADS, SEC_GAME, SEC_ZAPPER, SEC_NETPLAY, SEC_REWIND, SEC_TOUCH } Section;
 
+/* A game action the file does not name yet (it is new in this version) has its default key and button only where the player
+ * has not given them to something else. */
+static void unread_defaults(CycBindings *b, const uint32_t *read_key, const uint32_t *read_pad)
+{
+    for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) for (int i = 0; i < CYC_GAME_BUTTONS; ++i) {
+        CycBinding *g = &b->game_button[p][i];
+        bool key = false, pad = false;
+        for (int q = 0; q < CYC_INPUT_PLAYERS; ++q) {
+            for (int k = 0; k < CYC_INPUT_BUTTONS; ++k) {
+                key |= g->key == b->button[q][k].key;
+                pad |= q == p && g->pad == b->button[q][k].pad;
+            }
+            for (int k = 0; k < CYC_GAME_BUTTONS; ++k) {
+                if (q == p && k == i) continue;
+                key |= (read_key[q] >> k & 1) && g->key == b->game_button[q][k].key;
+                pad |= q == p && (read_pad[q] >> k & 1) && g->pad == b->game_button[q][k].pad;
+            }
+        }
+        for (int k = 0; k < CYC_SC_COUNT; ++k) {
+            if (b->shortcut_off & (1u << k)) continue;
+            key |= g->key == b->shortcut[k].key;
+            pad |= g->pad == b->shortcut[k].pad;
+        }
+        if (key && !(read_key[p] >> i & 1)) g->key = 0;
+        if (pad && !(read_pad[p] >> i & 1)) g->pad = 0;
+    }
+}
+
 bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSettingsGame *game)
 {
+    uint32_t read_key[CYC_INPUT_PLAYERS] = {0}, read_pad[CYC_INPUT_PLAYERS] = {0};      /* the game actions the file names */
     FILE *f = fopen(path, "r");
     if (!f) return false;
     char line[1024];
@@ -284,6 +313,8 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
                     if (eq_ci(key, cyc_shortcut_key(i))) target = &s->bind.shortcut[i];
             }
             if (!target) break;
+            if (player >= 0) for (int i = 0; i < CYC_GAME_BUTTONS; ++i)
+                if (target == &s->bind.game_button[player][i]) *(sec == SEC_KEYS ? &read_key[player] : &read_pad[player]) |= 1u << i;
             if (sec == SEC_KEYS) bad = !cyc_key_parse(val, &v) || (target->key = v, 0);
             else bad = !cyc_pad_parse(val, &v) || (target->pad = v, 0);
             break;
@@ -293,6 +324,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
         if (bad && log) fprintf(log, "%s:%d: cannot read %s = %s (kept the default)\n", path, lineno, key, val);
     }
     fclose(f);
+    unread_defaults(&s->bind, read_key, read_pad);
     return true;
 }
 

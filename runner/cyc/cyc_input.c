@@ -29,11 +29,15 @@ const char *cyc_button_label(int b) { return b >= 0 && b < CYC_INPUT_BUTTONS ? B
 const char *cyc_shortcut_key(int s) { return s >= 0 && s < CYC_SC_COUNT ? SHORTCUT_KEYS[s] : ""; }
 const char *cyc_shortcut_label(int s) { return s >= 0 && s < CYC_SC_COUNT ? SHORTCUT_LABELS[s] : ""; }
 const char *cyc_game_button_key(int b) {
+    static const char *const E[] = { "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10" };
+    if (b >= 5 && b < CYC_GAME_BUTTONS) return E[b - 5];
     return b == 0 ? "l" : b == 1 ? "r" : b == 2 && b < CYC_GAME_BUTTONS ? "x" :
            b == 3 && b < CYC_GAME_BUTTONS ? "y" :
            b == 4 && b < CYC_GAME_BUTTONS ? "z" : "";
 }
 const char *cyc_game_button_label(int b) {
+    static const char *const E[] = { "Game E1", "Game E2", "Game E3", "Game E4", "Game E5", "Game E6", "Game E7", "Game E8", "Game E9", "Game E10" };
+    if (b >= 5 && b < CYC_GAME_BUTTONS) return E[b - 5];
     return b == 0 ? "Game L" : b == 1 ? "Game R" : b == 2 && b < CYC_GAME_BUTTONS ? "Game X" :
            b == 3 && b < CYC_GAME_BUTTONS ? "Game Y" :
            b == 4 && b < CYC_GAME_BUTTONS ? "Game Z" : "";
@@ -41,6 +45,7 @@ const char *cyc_game_button_label(int b) {
 
 void cyc_bindings_profile(CycBindings *b, const CycInputProfile *profile) {
     if (!profile) return;
+    b->stick_first = profile->stick_first > 0 && profile->stick_first + 8 <= CYC_GAME_BUTTONS ? profile->stick_first : 0;
     for (int p = 0; p < CYC_INPUT_PLAYERS; p++) for (int i = 0; i < CYC_GAME_BUTTONS; i++) {
         if (p == 0 && profile->game_key[i]) cyc_key_parse(profile->game_key[i], &b->game_button[p][i].key);
         if (profile->game_pad[i]) cyc_pad_parse(profile->game_pad[i], &b->game_button[p][i].pad);
@@ -293,6 +298,24 @@ static bool pad_down(const ri_device *device, int v, int threshold, uint32_t *ma
     return ri_binding_held(device, (uint32_t)v, threshold - 1) != 0;
 }
 
+/* The right stick's direction: 0 up, clockwise to 7 up-left; -1 at rest, or when the player bound the stick himself. */
+static int stick_direction(const CycBindings *b, const CycInputFrame *f, int p, int pad)
+{
+    const int first = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_RIGHTX, 0), last = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_RIGHTY, 1);
+#define ON_STICK(v) ((v) >= first && (v) <= last)
+    for (int i = 0; i < CYC_INPUT_BUTTONS; ++i) if (ON_STICK(b->button[p][i].pad)) return -1;
+    for (int i = 0; i < CYC_GAME_BUTTONS; ++i) if (ON_STICK(b->game_button[p][i].pad)) return -1;
+    for (int i = 0; i < CYC_SC_COUNT; ++i) if (!(b->shortcut_off & (1u << i)) && ON_STICK(b->shortcut[i].pad)) return -1;
+#undef ON_STICK
+    const int32_t x = f->pad_axes[pad][SDL_CONTROLLER_AXIS_RIGHTX], y = f->pad_axes[pad][SDL_CONTROLLER_AXIS_RIGHTY];
+    int dz = b->deadzone[p] < 60 ? 60 : b->deadzone[p] > 95 ? 95 : b->deadzone[p];      /* well out, whatever its rest is like */
+    const int64_t r = (int64_t)dz * 32767 / 100, ax = x < 0 ? -(int64_t)x : x, ay = y < 0 ? -(int64_t)y : y;
+    if (ax * ax + ay * ay < r * r) return -1;
+    if (ax * 1000 < ay * 414) return y < 0 ? 0 : 4;                                       /* (tan 22.5 degrees) */
+    if (ay * 1000 < ax * 414) return x > 0 ? 2 : 6;
+    return x > 0 ? (y < 0 ? 1 : 3) : (y < 0 ? 7 : 5);
+}
+
 void cyc_input_assign(const CycBindings *b, const CycInputFrame *f, int player_pad[CYC_INPUT_PLAYERS])
 {
     bool taken[CYC_INPUT_MAX_PADS] = { false };
@@ -401,8 +424,39 @@ void cyc_input_eval(const CycBindings *b, const CycInputFrame *f, CycInputState 
                 uint32_t m;
                 on = pad_down(&devices[pad], pb->pad, threshold, &m) && !(m & pad_taken[pad]) &&
                     !(CYC_PAD_IS_AXIS(pb->pad) && axis_taken[pad] == pb->pad);
+                if (on) out->game_pad[p] |= 1u << i;
             }
             if (on) out->game_buttons[p] |= 1u << i;
         }
+        if (b->stick_first && b->source[p] != 0 && pad >= 0) {
+            const int d = stick_direction(b, f, p, pad);
+            if (d >= 0) out->game_buttons[p] |= 1u << (b->stick_first + d);
+        }
+    }
+}
+
+void cyc_input_taps(CycInputTaps *t, const CycBindings *b, uint32_t mask, const CycInputFrame *f, CycInputState *st)
+{
+    for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) for (int i = 0; i < CYC_GAME_BUTTONS; ++i) {
+        const uint32_t bit = 1u << i;
+        const int pad = st->player_pad[p], v = b->game_button[p][i].pad;
+        uint32_t chord = 0;
+        for (int s = 0; s < CYC_SC_COUNT; ++s)
+            if (!(b->shortcut_off & (1u << s)) && CYC_PAD_IS_COMBO(b->shortcut[s].pad)) chord |= (uint32_t)(b->shortcut[s].pad - 1000);
+        if (!(mask & bit) || pad < 0 || !CYC_PAD_IS_BUTTON(v) || v > 32 || !(chord & 1u << (v - 1))) {
+            t->held[p] &= ~bit; t->taken[p] &= ~bit; t->left[p][i] = 0;
+            continue;
+        }
+        const bool down = b->source[p] != 0 && (f->pad_buttons[pad] & 1u << (v - 1)) != 0;
+        if (down) {
+            if (!(t->held[p] & bit)) t->taken[p] &= ~bit;
+            t->held[p] |= bit;
+            if (!(st->game_buttons[p] & bit)) t->taken[p] |= bit;       /* (a shortcut has it: cyc_input_eval) */
+            if (st->game_pad[p] & bit) st->game_buttons[p] &= ~bit;
+        } else if (t->held[p] & bit) {
+            t->held[p] &= ~bit;
+            if (!(t->taken[p] & bit)) t->left[p][i] = CYC_INPUT_TAP_FRAMES;
+        }
+        if (t->left[p][i]) { --t->left[p][i]; st->game_buttons[p] |= bit; }
     }
 }

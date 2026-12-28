@@ -558,6 +558,65 @@ static void settings_location(void)
 #endif
 }
 
+#if CYC_GAME_BUTTONS >= 15
+/* the right stick's eight directions, the clicks shared with a chord, and new actions beside an older config.ini */
+static void stick_and_taps(const char *dir)
+{
+    static const CycInputProfile profile = {
+        .id = "stick", .game_key = {[2] = "C", [5] = "1", [6] = "2", [13] = "9", [14] = "0"},
+        .game_pad = {[13] = "leftstick", [14] = "rightstick"},
+        .shortcut_pad = {"none", "leftstick+rightstick"}, .stick_first = 5, .tap = 3u << 13
+    };
+    enum { SL = 1u << SDL_CONTROLLER_BUTTON_LEFTSTICK, SR = 1u << SDL_CONTROLLER_BUTTON_RIGHTSTICK };
+    static const int16_t at[8][2] = {{0, -32768}, {23000, -23000}, {32767, 0}, {23000, 23000}, {0, 32767}, {-23000, 23000}, {-32768, 0}, {-23000, -23000}};
+    CycBindings b; cyc_bindings_default(&b); cyc_bindings_profile(&b, &profile);
+    CHECK(b.stick_first == 5);
+    memset(keys, 0, sizeof keys);
+    CycInputFrame f = frame(1);
+    CycInputState s;
+    for (int d = 0; d < 8; ++d) {
+        f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTX] = at[d][0]; f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTY] = at[d][1];
+        cyc_input_eval(&b, &f, &s);
+        CHECK(s.game_buttons[0] == CYC_GAME_E(d + 1) && !s.buttons[0]);
+    }
+    f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTX] = 12000; f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTY] = -12000;
+    cyc_input_eval(&b, &f, &s); CHECK(!s.game_buttons[0]);
+    f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTY] = -32768;
+    cyc_input_eval(&b, &f, &s); CHECK(s.game_buttons[0] == CYC_GAME_E(1));
+    b.game_button[0][2].pad = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_RIGHTY, 0);      /* the player's own use of the stick */
+    cyc_input_eval(&b, &f, &s); CHECK(s.game_buttons[0] == CYC_GAME_X);
+    b.game_button[0][2].pad = 0;
+    f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTX] = f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTY] = 0;
+
+    CycInputTaps t; memset(&t, 0, sizeof t);
+#define STEP(buttons_, want) do { f.pad_buttons[0] = (buttons_); cyc_input_eval(&b, &f, &s); cyc_input_taps(&t, &b, profile.tap, &f, &s); CHECK(s.game_buttons[0] == (want)); } while (0)
+    STEP(SR, 0); STEP(SR, 0);                                                   /* held: nothing yet */
+    for (int i = 0; i < CYC_INPUT_TAP_FRAMES; ++i) STEP(0, CYC_GAME_E(10));
+    STEP(0, 0);
+    STEP(SL, 0); STEP(SL | SR, 0); CHECK(s.shortcut[CYC_SC_MENU]);              /* the chord: neither of them */
+    STEP(SR, 0); STEP(0, 0); STEP(0, 0);
+    STEP(SL, 0); STEP(0, CYC_GAME_E(9)); STEP(SL, CYC_GAME_E(9)); STEP(SL, CYC_GAME_E(9)); STEP(SL, 0);
+    STEP(0, CYC_GAME_E(9)); STEP(0, CYC_GAME_E(9)); STEP(0, CYC_GAME_E(9)); STEP(0, 0);
+    keys[SDL_SCANCODE_0] = 1; STEP(0, CYC_GAME_E(10)); keys[SDL_SCANCODE_0] = 0; STEP(0, 0);   /* a key: at once */
+#undef STEP
+
+    char path[1024]; snprintf(path, sizeof path, "%s/older.ini", dir);
+    FILE *file = fopen(path, "w"); CHECK(file != NULL);
+    fputs("[Keyboard.Player1]\na = 1\nx = 9\n[Gamepad.Player1]\nx = leftstick\n[Keyboard.Shortcuts]\nrewind = 0\n", file); fclose(file);
+    CycSettings o; cyc_settings_default(&o); cyc_bindings_profile(&o.bind, &profile);
+    CHECK(cyc_settings_load(&o, path, NULL, NULL));
+    CHECK(o.bind.button[0][0].key == SDL_SCANCODE_1 && o.bind.game_button[0][2].key == SDL_SCANCODE_9);
+    CHECK(!o.bind.game_button[0][5].key && o.bind.game_button[0][6].key == SDL_SCANCODE_2);
+    CHECK(!o.bind.game_button[0][13].key && !o.bind.game_button[0][13].pad && !o.bind.game_button[0][14].key);
+    CHECK(o.bind.game_button[0][14].pad == CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_RIGHTSTICK));
+    CHECK(cyc_settings_save(&o, path, NULL));
+    CycSettings back; cyc_settings_default(&back); cyc_bindings_profile(&back.bind, &profile);
+    CHECK(cyc_settings_load(&back, path, NULL, NULL));
+    CHECK(!memcmp(back.bind.game_button, o.bind.game_button, sizeof o.bind.game_button));
+    remove(path);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     settings_location();
@@ -568,6 +627,9 @@ int main(int argc, char **argv)
     logical_seats();
     persistence(argc > 1 ? argv[1] : ".");
     game_actions(argc > 1 ? argv[1] : ".");
+#if CYC_GAME_BUTTONS >= 15
+    stick_and_taps(argc > 1 ? argv[1] : ".");
+#endif
     printf("input_test: %u checks passed\n", checks);
     return 0;
 }

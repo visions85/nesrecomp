@@ -103,8 +103,8 @@ static void to_launcher(const CycSettings *s, RecompLauncherCSettings *io, const
         io->assist_key_bind[i] = s->bind.shortcut[shortcuts[i]].key;
         io->assist_pad_bind[i] = s->bind.shortcut[shortcuts[i]].pad;
     }
-    for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS; b++) {
-        int slot = count + p * CYC_GAME_BUTTONS + b;
+    for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS_MAIN; b++) {
+        int slot = count + p * CYC_GAME_BUTTONS_MAIN + b;
         if (slot >= RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS) continue;
         io->assist_key_bind[slot] = s->bind.game_button[p][b].key;
         io->assist_pad_bind[slot] = s->bind.game_button[p][b].pad;
@@ -151,8 +151,8 @@ static void from_launcher(const RecompLauncherCSettings *io, CycSettings *s, con
         s->bind.shortcut[shortcuts[i]].key = io->assist_key_bind[i];
         s->bind.shortcut[shortcuts[i]].pad = io->assist_pad_bind[i];
     }
-    for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS; b++) {
-        int slot = count + p * CYC_GAME_BUTTONS + b;
+    for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS_MAIN; b++) {
+        int slot = count + p * CYC_GAME_BUTTONS_MAIN + b;
         if (slot >= RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS) continue;
         s->bind.game_button[p][b].key = io->assist_key_bind[slot];
         s->bind.game_button[p][b].pad = io->assist_pad_bind[slot];
@@ -217,7 +217,7 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
     static uint8_t sha[8][32];
     static const char *const FDS_PATTERNS[] = { "*.fds", "*.qd" };
     static const char *shortcut_labels[RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS];
-    static char game_labels[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS][96];
+    static char game_labels[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS_MAIN][96];
     static int default_key[RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS], default_pad[RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS];
     int shortcuts[CYC_SC_COUNT];
     int count = shortcut_list(fds, shortcuts);
@@ -235,8 +235,8 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
         default_key[i] = d.bind.shortcut[shortcuts[i]].key;
         default_pad[i] = d.bind.shortcut[shortcuts[i]].pad;
     }
-    for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS; b++) {
-        int slot = count + p * CYC_GAME_BUTTONS + b;
+    for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS_MAIN; b++) {
+        int slot = count + p * CYC_GAME_BUTTONS_MAIN + b;
         if (slot >= RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS) continue;
         const char *label = extras && extras->input_profile && extras->input_profile->game_label[b] ?
             extras->input_profile->game_label[b] : cyc_game_button_label(b);
@@ -323,7 +323,7 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
 #endif
     gi.default_settings = &defaults;
     gi.assist_binding_labels = shortcut_labels;
-    gi.assist_binding_count = count + CYC_GAME_PLAYERS * CYC_GAME_BUTTONS;
+    gi.assist_binding_count = count + CYC_GAME_PLAYERS * CYC_GAME_BUTTONS_MAIN;
     /* Older UI revisions have only eight host-action rows. Keep them usable;
      * settings outside their capacity remain editable through config.ini. */
     if (gi.assist_binding_count > RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS)
