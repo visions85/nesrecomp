@@ -9,6 +9,12 @@
  * the phase of hue 8), and convert YUV to RGB. Voltage levels are the
  * measured 2C02 levels from the nesdev wiki ("NTSC video").
  *
+ * The 2C02's output also shifts the phase of a color with its voltage
+ * (differential phase distortion: brighter rows lag more). Without it yellow
+ * ($28) and skin ($36-$38) come out greenish. The shift per row is fitted to
+ * the nesdev wiki's 2C02G palette ("PPU palettes"): the hues are then within
+ * about 6 degrees of it (root mean square), against 14 without.
+ *
  * The emulated machine never sees these values: comparisons and hashes use
  * the color indices.
  */
@@ -21,6 +27,9 @@ uint32_t hw_palette_argb[512];
 static const double level_low[4] = {0.350, 0.518, 0.962, 1.550};
 static const double level_high[4] = {1.094, 1.506, 1.962, 1.962};
 static const double black = 0.518, white = 1.962, emphasis_attenuation = 0.746;
+
+/* degrees of hue, from yellow towards red, for the rows $0x-$3x */
+static const double phase_shift[4] = {3, 8, 13, 18};
 
 static bool in_color_phase(int hue, int phase) { return (hue + phase) % 12 < 6; }
 
@@ -49,8 +58,8 @@ void hw_palette_init(void)
                 s *= emphasis_attenuation;
             s = (s - black) / (white - black);
             /* Reference phase chosen so hue 8 decodes at burst phase (180
-             * degrees) and hues advance by 30 degrees. */
-            double angle = pi * (p - 0.5) / 6.0;
+             * degrees) and hues advance by 30 degrees; the shift is on top. */
+            double angle = pi * (p - 0.5) / 6.0 + phase_shift[level] * pi / 180.0;
             y += s;
             u += s * cos(angle);
             v -= s * sin(angle);
