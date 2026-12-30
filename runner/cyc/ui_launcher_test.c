@@ -114,6 +114,28 @@ static void edit_everything(RecompLauncherCSettings *io)
     }
 }
 
+/* The launcher's own rule for the action rows (launcher_model_init): 0 was never set, so the default goes in. */
+static void fill_unset(RecompLauncherCSettings *io)
+{
+    for (int i = 0; i < seen_game.assist_binding_count; ++i) {
+        if (!io->assist_key_bind[i]) io->assist_key_bind[i] = seen_game.assist_default_key_bind[i];
+        if (!io->assist_pad_bind[i]) io->assist_pad_bind[i] = seen_game.assist_default_pad_bind[i];
+    }
+}
+/* Backspace on every action row: the launcher makes it 0 */
+static void clear_actions(RecompLauncherCSettings *io)
+{
+    fill_unset(io);
+    for (int i = 0; i < seen_game.assist_binding_count; ++i) io->assist_key_bind[i] = io->assist_pad_bind[i] = 0;
+}
+static void actions_are_clear(const CycSettings *s)
+{
+    for (int i = 0; i < CYC_SC_COUNT; ++i) CHECK(!s->bind.shortcut[i].key && !s->bind.shortcut[i].pad);
+    for (int p = 0, n = CYC_SC_COUNT; p < CYC_INPUT_PLAYERS; ++p)
+        for (int b = 0; b < CYC_GAME_BUTTONS_MAIN && n < RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS; ++b, ++n)
+            CHECK(!s->bind.game_button[p][b].key && !s->bind.game_button[p][b].pad);
+}
+
 /* ---- the FDS BIOS: identity, lookup order, the launcher's verdict, config.ini ---- */
 static void write_bytes(const char *path, const uint8_t *data, size_t n)
 {
@@ -400,6 +422,27 @@ int main(int argc, char **argv)
     script_result = RECOMP_LAUNCHER_RESULT_QUIT;
     CHECK(cyc_ui_launcher(&back, cfg, NULL, &rom, true, NULL, NULL) == 1);
     CHECK(seen_io.assist_key_bind[CYC_SC_DISK] == SDL_SCANCODE_F1 && seen_io.volume == 40);
+
+    /* what the player cleared stays so: in config.ini, and each time the launcher opens again */
+    cyc_settings_default(&s);
+    for (int p = 0; p < CYC_INPUT_PLAYERS; ++p)
+        for (int b = 0; b < CYC_GAME_BUTTONS_MAIN; ++b) s.bind.game_button[p][b].key = SDL_SCANCODE_1 + b;
+    script_edit = clear_actions;
+    script_result = RECOMP_LAUNCHER_RESULT_LAUNCH;
+    CHECK(cyc_ui_launcher(&s, cfg, NULL, &rom, true, NULL, NULL) == 0);
+    actions_are_clear(&s);
+    CHECK(cyc_settings_save(&s, cfg, NULL));
+    script_edit = fill_unset;
+    for (int start = 0; start < 2; ++start) {
+        cyc_settings_default(&back);
+        CHECK(cyc_settings_load(&back, cfg, stderr, NULL));
+        actions_are_clear(&back);
+        CHECK(cyc_ui_launcher(&back, cfg, NULL, &rom, true, NULL, NULL) == 0);
+        actions_are_clear(&back);
+        CHECK(cyc_settings_save(&back, cfg, NULL));
+    }
+    script_edit = NULL;
+    script_result = RECOMP_LAUNCHER_RESULT_QUIT;
 
     /* a cartridge launcher's shortcut rows map around the missing Disk row */
     cyc_settings_default(&s);

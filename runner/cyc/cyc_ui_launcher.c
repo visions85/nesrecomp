@@ -61,6 +61,11 @@ static int shortcut_list(bool fds, int out[CYC_SC_COUNT])
     return n;
 }
 
+/* The launcher takes 0 in these rows for "never set" and puts the default there (launcher_model_init), so what the player
+ * cleared came back at every start. Below 0 is its "cleared on purpose"; our settings and config.ini keep 0 ("None"). */
+static int to_assist(int binding) { return binding ? binding : -1; }
+static int from_assist(int binding) { return binding > 0 ? binding : 0; }
+
 static void to_launcher(const CycSettings *s, RecompLauncherCSettings *io, const int *shortcuts, int count)
 {
     io->window_scale = s->window_scale;
@@ -100,14 +105,14 @@ static void to_launcher(const CycSettings *s, RecompLauncherCSettings *io, const
         }
     }
     for (int i = 0; i < count; ++i) {
-        io->assist_key_bind[i] = s->bind.shortcut[shortcuts[i]].key;
-        io->assist_pad_bind[i] = s->bind.shortcut[shortcuts[i]].pad;
+        io->assist_key_bind[i] = to_assist(s->bind.shortcut[shortcuts[i]].key);
+        io->assist_pad_bind[i] = to_assist(s->bind.shortcut[shortcuts[i]].pad);
     }
     for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS_MAIN; b++) {
         int slot = count + p * CYC_GAME_BUTTONS_MAIN + b;
         if (slot >= RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS) continue;
-        io->assist_key_bind[slot] = s->bind.game_button[p][b].key;
-        io->assist_pad_bind[slot] = s->bind.game_button[p][b].pad;
+        io->assist_key_bind[slot] = to_assist(s->bind.game_button[p][b].key);
+        io->assist_pad_bind[slot] = to_assist(s->bind.game_button[p][b].pad);
     }
 }
 
@@ -148,14 +153,14 @@ static void from_launcher(const RecompLauncherCSettings *io, CycSettings *s, con
         }
     }
     for (int i = 0; i < count; ++i) {
-        s->bind.shortcut[shortcuts[i]].key = io->assist_key_bind[i];
-        s->bind.shortcut[shortcuts[i]].pad = io->assist_pad_bind[i];
+        s->bind.shortcut[shortcuts[i]].key = from_assist(io->assist_key_bind[i]);
+        s->bind.shortcut[shortcuts[i]].pad = from_assist(io->assist_pad_bind[i]);
     }
     for (int p = 0; p < CYC_GAME_PLAYERS; p++) for (int b = 0; b < CYC_GAME_BUTTONS_MAIN; b++) {
         int slot = count + p * CYC_GAME_BUTTONS_MAIN + b;
         if (slot >= RECOMP_LAUNCHER_MAX_ASSIST_BINDINGS) continue;
-        s->bind.game_button[p][b].key = io->assist_key_bind[slot];
-        s->bind.game_button[p][b].pad = io->assist_pad_bind[slot];
+        s->bind.game_button[p][b].key = from_assist(io->assist_key_bind[slot]);
+        s->bind.game_button[p][b].pad = from_assist(io->assist_pad_bind[slot]);
     }
 }
 
