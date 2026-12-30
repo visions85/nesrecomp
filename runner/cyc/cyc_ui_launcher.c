@@ -286,6 +286,13 @@ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycH
 #else
     gi.disc_selection_locked = extras && extras->find_rom;   /* the title found its cartridge: no picker */
 #endif
+#ifdef RECOMP_LAUNCHER_HAS_UPDATE_CHECK
+    gi.update_check = extras ? extras->update_check : NULL;
+#endif
+#if defined(RECOMP_LAUNCHER_HAS_LAUNCH_OPTIONS) && defined(CYC_BUILD_VERSION)
+    /* A release says which one it is, under its name; a build without a version says nothing. */
+    if (CYC_BUILD_VERSION[0] >= '0' && CYC_BUILD_VERSION[0] <= '9') recomp_launcher_set_game_version(CYC_BUILD_VERSION);
+#endif
     gi.config_path = settings_path;
     char *base = SDL_GetBasePath();
 #ifdef CYC_GAME_PASSWORD_SAVE

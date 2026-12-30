@@ -77,6 +77,8 @@ int recomp_launcher_run_window(const char *title, RecompLauncherCSettings *io, c
     return script_result;
 }
 void recomp_launcher_set_preserve_sdl(int preserve) { (void)preserve; }
+static char seen_version[32];
+void recomp_launcher_set_game_version(const char *version) { snprintf(seen_version, sizeof seen_version, "%s", version ? version : ""); }
 
 /* The player's edits: every row of the Controls page and the settings. */
 static void edit_everything(RecompLauncherCSettings *io)
@@ -412,6 +414,15 @@ int main(int argc, char **argv)
     rom = image;
     CHECK(cyc_ui_launcher(&s, cfg, NULL, &rom, true, NULL, NULL) == 2 && rom == image);
     CHECK(!seen_game.has_bios && !seen_game.bios_verify_for_rom);       /* no lookup: no BIOS card */
+#ifdef RECOMP_LAUNCHER_HAS_UPDATE_CHECK
+    {   /* a title that looks for its newer releases */
+        static const RecompLauncherCUpdateCheck update = { .page_url = "https://example.org/" };
+        const CycHostExtras extras = { .update_check = &update };
+        CHECK(!seen_game.update_check);
+        CHECK(cyc_ui_launcher(&s, cfg, &extras, &rom, true, NULL, NULL) == 2 && seen_game.update_check == &update);
+    }
+#endif
+    CHECK(!strcmp(seen_version, "1.2.3"));                              /* the build's version, for the title block */
     remove(cfg);
 #ifdef CYC_TEST_DISK_PROVIDER
     bios_checks(dir);   /* the disk system provider's BIOS identity and lookup */

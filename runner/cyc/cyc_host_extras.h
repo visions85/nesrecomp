@@ -71,6 +71,7 @@ extern "C" {
 struct RecompRuntimeUiItem;
 struct RecompRuntimeUiCallbacks;
 struct RecompLauncherCGameFiles;
+struct RecompLauncherCUpdateCheck;
 struct CycInputProfile;
 
 typedef struct {
@@ -165,6 +166,9 @@ typedef struct CycHostExtras {
      * the launcher; say what is missing when the answer is false (the run
      * then ends with status 2). */
     bool (*files_ready)(void *ctx, bool tell);
+    /* The title looks for a newer release of itself, and the launcher tells
+     * the player (recomp_launcher.h RecompLauncherCUpdateCheck). */
+    const struct RecompLauncherCUpdateCheck *update_check;
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);
