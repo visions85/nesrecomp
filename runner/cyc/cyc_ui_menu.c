@@ -8,6 +8,7 @@
 #include "cyc_ui.h"
 #include "cyc_state_ui.h"
 #include "cyc_bug_report.h"
+#include "cyc_bug_upload.h"
 #include "cyc_settings.h"
 #include "cyc_video.h"
 #include "cyc_touch.h"
@@ -619,7 +620,9 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
 #endif
     add("cyc.states", "System", "Save states", "Browse twelve save slots with thumbnails (F7).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     add("cyc.rewind", "System", "Rewind", "Choose an earlier moment and resume there (F8).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
-    add("cyc.bug_report", "System", "Report a bug", "Freeze the game, describe the problem and save it with the last save states (F9).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
+    add("cyc.bug_report", "System", "Report a bug", cyc_bug_upload_available()
+        ? "Freeze the game, describe the problem and send it with the last save states (F9)."
+        : "Freeze the game, describe the problem and save it with the last save states (F9).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     refresh();
 
     RecompRuntimeUiStandardConfig std;

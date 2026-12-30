@@ -354,6 +354,7 @@ static void persistence(const char *dir)
     s.audio_synthesis = 1;
     s.rewind_enabled = 0; s.rewind_depth = 150; s.rewind_interval = 15;
     s.bug_checkpoints = 30;
+    s.bug_send = false;
     s.hdpack_enabled = 0;
     s.hd_resolution = 16;
     snprintf(s.hdpack_dir,sizeof s.hdpack_dir,"F:/HD Packs/Zelda");
@@ -381,7 +382,7 @@ static void persistence(const char *dir)
     CHECK(back.audio_enabled == 0 && back.volume == 35 && back.skip_launcher == 1);
     CHECK(back.audio_synthesis == 1);
     CHECK(back.rewind_enabled == 0 && back.rewind_depth == 150 && back.rewind_interval == 15);
-    CHECK(back.bug_checkpoints == 30);
+    CHECK(back.bug_checkpoints == 30 && !back.bug_send);
     CHECK(!back.hdpack_enabled && !strcmp(back.hdpack_dir,s.hdpack_dir));
     CHECK(back.hd_resolution == 16);
     CHECK(!back.zapper_mouse && !back.zapper_crosshair && back.zapper_keys == 3);

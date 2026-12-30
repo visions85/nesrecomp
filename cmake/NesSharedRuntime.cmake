@@ -8,6 +8,13 @@ set(_nes_saved_audio_tests "${RECOMP_AUDIO_BUILD_TESTS}")
 set(BUILD_TESTING OFF)
 set(RECOMP_INPUT_BUILD_TESTS OFF)
 set(RECOMP_AUDIO_BUILD_TESTS OFF)
+# zlib always from the copy that recomp-persistence-core carries, linked in: a
+# bug report is packed with it (cyc_bug_pack.cpp), and a system's zlib would be
+# one more library to ship (zlib1.dll on Windows). FORCE: a build tree from
+# before this has AUTO in its cache.
+if(NOT DEFINED RECOMP_PERSISTENCE_ZLIB OR RECOMP_PERSISTENCE_ZLIB STREQUAL "AUTO")
+    set(RECOMP_PERSISTENCE_ZLIB BUNDLED CACHE STRING "zlib provider: AUTO, SYSTEM or BUNDLED" FORCE)
+endif()
 foreach(_provider mod persistence input diagnostics audio)
     add_subdirectory("${NESRECOMP_SHARED_CORE_ROOT}/recomp-${_provider}-core"
                      "${CMAKE_BINARY_DIR}/shared/${_provider}" EXCLUDE_FROM_ALL)

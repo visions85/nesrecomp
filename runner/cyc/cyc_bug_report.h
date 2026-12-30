@@ -1,10 +1,10 @@
 /*
- * cyc_bug_report.h - the player's bug report: freeze, type, send.
+ * cyc_bug_report.h - the player's bug report: freeze, type, save or send.
  *
  * The "Report a bug" shortcut (F9, controller Back + Y, or the menu's row)
  * pauses the game at a frame boundary and opens a text box (cyc_bug_ui.cpp).
  * What the report holds is taken when the box opens, so nothing typed or
- * waited for changes it. Sending writes one folder and the game goes on:
+ * waited for changes it. The report is one folder, and the game goes on:
  *
  *   bug-reports/YYYYMMDD-HHMMSS/        beside the executable (or the per-user folder;
  *                                       NESRECOMP_BUG_REPORT_DIR names another)
@@ -22,8 +22,10 @@
  *                                       apart, kept in memory until a report
  *     config.ini                        the settings
  *
- * Nothing is sent anywhere. Reports are never removed by the program. They
- * hold no ROM file, but do hold the machine's RAM and the game's save data.
+ * A title may name a place where its maker gets the reports: the box then
+ * offers to send this one there too (cyc_bug_upload.h). Without that, nothing
+ * is sent anywhere. Reports are never removed by the program. They hold no
+ * ROM file, but do hold the machine's RAM and the game's save data.
  * Online play cannot be frozen for the other player: the match goes on behind
  * the box.
  */
@@ -51,17 +53,20 @@ int  cyc_bug_states_available(void);
  * into out. False: err, and the capture is kept for another try. */
 bool cyc_bug_send(const char *text, int states, char *out, size_t out_len, char *err, size_t err_len);
 void cyc_bug_discard(void);
+/* Where the reports are. Without `make`, false when there is no such folder yet. */
+bool cyc_bug_folder(bool make, char *out, size_t n);
 
 /* ---- the text box (cyc_bug_ui.cpp; recomp-ui builds) ---- */
 /* The menu's row: the window captures and opens at its next loop. */
 void cyc_bug_ui_request(void);
 bool cyc_bug_ui_take_request(void);
-void cyc_bug_ui_open(int *states, bool online);     /* *states: the player's choice, kept */
+/* *states and *send: the player's choices, kept. send NULL: there is nowhere to send it. */
+void cyc_bug_ui_open(int *states, bool *send, bool online);
 bool cyc_bug_ui_is_open(void);
 void cyc_bug_ui_event(const void *sdl_event);
 bool cyc_bug_ui_type(const char *utf8);             /* TCP: as typed; false when closed */
 void cyc_bug_ui_render(void);
-/* One answer after the box closes: 1 sent, 2 cancelled, 0 none yet. */
+/* One answer after the box closes: 1 saved (and to be sent, if *send), 2 cancelled, 0 none yet. */
 int  cyc_bug_ui_result(char *folder, size_t n);
 
 #ifdef __cplusplus

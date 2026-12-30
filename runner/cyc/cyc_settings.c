@@ -42,6 +42,7 @@ void cyc_settings_default(CycSettings *s)
     s->rewind_depth = 100;
     s->rewind_interval = 4;
     s->bug_checkpoints = 12;
+    s->bug_send = true;
     s->touch_size = 100;
     s->touch_opacity = 65;
     s->view_mode = 0;
@@ -250,6 +251,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
             if (eq_ci(key,"Enabled")) bad = !parse_int(val,&v) || (s->rewind_enabled = v != 0, 0);
             else if (eq_ci(key,"Depth")) bad = !parse_int(val,&v) || (s->rewind_depth = clampi(v,4,240), 0);
             else if (eq_ci(key,"Interval")) bad = !parse_int(val,&v) || (s->rewind_interval = clampi(v,1,60), 0);
+            else if (eq_ci(key,"BugReportSend")) bad = !parse_int(val,&v) || (s->bug_send = v != 0, 0);
             else if (eq_ci(key,"BugReportStates")) bad = !parse_int(val,&v) || (s->bug_checkpoints = clampi(v,1,60), 0);
             break;
         case SEC_TOUCH:
@@ -353,8 +355,8 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
         fprintf(f, "Player%dSource = %d\nPlayer%dDevice = %s\nPlayer%dDeadzone = %d\n", p + 1, s->bind.source[p], p + 1,
                 s->bind.device[p], p + 1, s->bind.deadzone[p]);
     fprintf(f, "[Launcher]\nSkipLauncher = %d\n", s->skip_launcher);
-    fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\nBugReportStates = %d\n", s->rewind_enabled, s->rewind_depth, s->rewind_interval,
-            s->bug_checkpoints);
+    fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\nBugReportStates = %d\nBugReportSend = %d\n", s->rewind_enabled, s->rewind_depth,
+            s->rewind_interval, s->bug_checkpoints, s->bug_send);
     fprintf(f, "[Touch]\nControls = %s\nSize = %d\nOpacity = %d\n", s->touch_mode == 1 ? "on" : s->touch_mode == 2 ? "off" : "auto",
             s->touch_size, s->touch_opacity);
     fprintf(f,"[Netplay]\nPlayerName = %s\n",s->netplay_player_name);

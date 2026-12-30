@@ -26,6 +26,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 #ifndef CYC_BUILD_REVISION
 #define CYC_BUILD_REVISION "unknown"
@@ -169,15 +173,29 @@ static const char *base_name(const char *path)
     return base;
 }
 
-/* bug-reports beside the executable, else the per-user folder. */
-static bool root_folder(char *out, size_t n)
+/* The folder can be read as one. */
+static bool there(const char *path, char *out, size_t n)
+{
+#ifdef _WIN32
+    wchar_t wide[1300];
+    struct _stat64 st;
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 1300) || _wstat64(wide, &st) != 0 || !(st.st_mode & _S_IFDIR)) return false;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+#endif
+    return snprintf(out, n, "%s", path) < (int)n;
+}
+
+bool cyc_bug_folder(bool make, char *out, size_t n)
 {
     char tmp[1300];
-    if (recomp_diag_getenv("NESRECOMP_BUG_REPORT_DIR", tmp, sizeof(tmp))) return recomp_diag_prepare_folder(tmp, out, n);
+    if (recomp_diag_getenv("NESRECOMP_BUG_REPORT_DIR", tmp, sizeof(tmp)))
+        return make ? recomp_diag_prepare_folder(tmp, out, n) : there(tmp, out, n);
     char *base = SDL_GetBasePath();
     if (base) {
         const bool ok = snprintf(tmp, sizeof(tmp), "%sbug-reports", base) < (int)sizeof(tmp) &&
-                        recomp_diag_prepare_folder(tmp, out, n);
+                        (make ? recomp_diag_prepare_folder(tmp, out, n) : there(tmp, out, n));
         SDL_free(base);
         if (ok) return true;
     }
@@ -214,7 +232,7 @@ bool cyc_bug_send(const char *text, int states, char *out, size_t out_len, char 
     if (states < 1) states = 1;
     if (states > CYC_BUG_STATES_MAX) states = CYC_BUG_STATES_MAX;
     char root[1100], stamp[32], work[1200], dir[1200], path[1700], from[1500];
-    if (!root_folder(root, sizeof(root))) { snprintf(err, err_len, "no folder can be written"); return false; }
+    if (!cyc_bug_folder(true, root, sizeof(root))) { snprintf(err, err_len, "no folder can be written"); return false; }
     struct tm *tm = localtime(&B.when);
     if (!tm || !strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", tm)) snprintf(stamp, sizeof(stamp), "report");
     /* written under another name, so a folder with a report's name is whole */

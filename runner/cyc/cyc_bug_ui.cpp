@@ -11,6 +11,7 @@ namespace {
 bool is_open, wanted, focus, at_end, online_match;
 int result, openings;
 int *states;
+bool *to_send;                   // null: this title has nowhere to send it
 char text[8192];                 // kept when cancelled: reopening goes on with it
 std::string folder, message;
 
@@ -22,6 +23,7 @@ void finish(int how) {
     SDL_StopTextInput();             // puts the system's keyboard away
 #endif
 }
+bool sending() { return to_send && *to_send; }
 void send() {
     char out[1300] = "", err[1400] = "";
     if (cyc_bug_send(text, *states, out, sizeof(out), err, sizeof(err))) {
@@ -42,8 +44,9 @@ void cancel() { cyc_bug_discard(); finish(2); }
 extern "C" void cyc_bug_ui_request(void) { wanted = true; }
 extern "C" bool cyc_bug_ui_take_request(void) { bool w = wanted; wanted = false; return w; }
 extern "C" bool cyc_bug_ui_is_open(void) { return is_open; }
-extern "C" void cyc_bug_ui_open(int *count, bool online) {
+extern "C" void cyc_bug_ui_open(int *count, bool *send_too, bool online) {
     states = count;
+    to_send = send_too;
     online_match = online;
     is_open = focus = at_end = true;
     result = 0;
@@ -73,6 +76,7 @@ extern "C" void cyc_bug_ui_event(const void *event) {
     } else if (ev->type == SDL_CONTROLLERBUTTONDOWN) {
         if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_START) send();
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_B) cancel();
+        else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_X && to_send) *to_send = !*to_send;
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) *states = std::max(1, *states - 1);
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) *states = std::min(CYC_BUG_STATES_MAX, *states + 1);
     }
@@ -99,7 +103,7 @@ extern "C" void cyc_bug_ui_render(void) {
     ImGui::TextWrapped(online_match ? "What went wrong? The match goes on behind this box."
                                     : "The game is frozen. What went wrong?");
     const float row = ImGui::GetFrameHeightWithSpacing();
-    const float below = row * 3.4f + ImGui::GetTextLineHeightWithSpacing() * (message.empty() ? 2.f : 4.f);
+    const float below = row * (to_send ? 4.4f : 3.4f) + ImGui::GetTextLineHeightWithSpacing() * ((to_send ? 4.f : 2.f) + (message.empty() ? 0.f : 2.f));
     if (focus) { ImGui::SetKeyboardFocusHere(); focus = false; }
     ImGui::PushID(openings);         // a new widget each time: ImGui keeps an active one's old text
     ImGui::InputTextMultiline("##text", text, sizeof(text), ImVec2(-1, std::max(row * 2, ImGui::GetContentRegionAvail().y - below)),
@@ -109,11 +113,16 @@ extern "C" void cyc_bug_ui_render(void) {
     ImGui::SetNextItemWidth(size.x * .4f);
     ImGui::SliderInt("save states", states, 1, CYC_BUG_STATES_MAX);
     ImGui::TextWrapped("The last %d save state%s (ten seconds apart) and the picture go with it.", have, have == 1 ? "" : "s");
-    if (ImGui::Button("Save report", ImVec2(190 * scale, 36 * scale))) send();
+    if (to_send) {
+        ImGui::Checkbox("Send it to the developer", to_send);
+        ImGui::TextWrapped(*to_send ? "Your text, the picture, the save states and your settings go there over the internet. A copy stays in the folder bug-reports."
+                                    : "Nothing is sent. The report stays in the folder bug-reports.");
+    }
+    if (ImGui::Button(sending() ? "Send report" : "Save report", ImVec2(190 * scale, 36 * scale))) send();
     ImGui::SameLine();
     if (ImGui::Button("Cancel", ImVec2(120 * scale, 36 * scale))) cancel();
 #ifndef __ANDROID__
-    ImGui::TextWrapped("Ctrl+Enter / Start: save    Escape / B: cancel");
+    ImGui::TextWrapped("Ctrl+Enter / Start: %s    Escape / B: cancel%s", sending() ? "send" : "save", to_send ? "    X: send it or not" : "");
 #endif
     if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
     ImGui::End();

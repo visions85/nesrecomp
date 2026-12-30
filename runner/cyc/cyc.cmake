@@ -284,7 +284,16 @@ function(nesrecomp_cyc_enable_recomp_ui target)
         recomp_stage_launcher_assets(${target} CONSOLE nes)
     endif()
     target_sources(${target} PRIVATE ${NESRECOMP_CYC_DIR}/cyc_ui_menu.c ${NESRECOMP_CYC_DIR}/cyc_ui_launcher.c
-        ${NESRECOMP_CYC_DIR}/cyc_ui_imgui.cpp ${NESRECOMP_CYC_DIR}/cyc_state_ui.cpp ${NESRECOMP_CYC_DIR}/cyc_bug_ui.cpp)
+        ${NESRECOMP_CYC_DIR}/cyc_ui_imgui.cpp ${NESRECOMP_CYC_DIR}/cyc_state_ui.cpp ${NESRECOMP_CYC_DIR}/cyc_bug_ui.cpp
+        ${NESRECOMP_CYC_DIR}/cyc_bug_upload.cpp ${NESRECOMP_CYC_DIR}/cyc_bug_pack.cpp)
+    # A report is packed with the zlib that recomp-persistence-core chose. An
+    # imported one is known in its own folder only, so it is looked up again here.
+    get_directory_property(zlib DIRECTORY "${NESRECOMP_SHARED_CORE_ROOT}/recomp-persistence-core"
+        DEFINITION RECOMP_PERSISTENCE_ZLIB_TARGET)
+    if(NOT TARGET "${zlib}")
+        find_package(ZLIB 1.2.9 REQUIRED)
+    endif()
+    target_link_libraries(${target} PRIVATE "${zlib}")
     _nesrecomp_add_recomp_net()
     _nesrecomp_add_rbengine()
     target_link_libraries(${target} PRIVATE recomp_net retcomm_rbengine)
@@ -315,7 +324,7 @@ id = \"nesrecomp.developer.replay\"
 version = \"1.0.0\"
 name = \"Replay Capture\"
 author = \"NESRecomp\"
-description = \"Keeps a rolling recording of your play so a bug can be reproduced exactly. Files stay on your computer.\"
+description = \"Keeps a rolling recording of your play so a bug can be reproduced exactly. Files stay on your computer unless you send a bug report.\"
 license = \"MIT\"
 resolver = \"declarative\"
 save_compatibility = \"stock\"

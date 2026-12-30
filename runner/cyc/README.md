@@ -1678,7 +1678,19 @@ of the diagnostic replay below, each a save state and the inputs after it. The
 slider sets N (1-60, `[Rewind] BugReportStates` in config.ini, 12 = about two minutes).
 Online the match goes on behind the box, and the report holds plain save states
 instead (`cyc_bug_report.h`). A title adds its own lines with `CycHostExtras.report_info`.
-TCP: `bug_report` (`text`, `states`), or `type` for the open box.
+TCP: `bug_report` (`text`, `states`, `send`), or `type` for the open box.
+
+**Sending it.** A title that names a place for reports (`CycHostExtras.post_bug_report`)
+gets a tick in the box, "Send it to the developer" (X on a controller; on by default,
+`[Rewind] BugReportSend`), which says what goes over the network. The report is saved
+as ever and then sent by a thread of its own (`cyc_bug_upload.h`): one ZIP, compressed,
+of up to 60 MB (the newest save states that fit). In it the player's home folder is
+`~`, the account's name in other paths is `user`, and the name for online play is left
+out. `not-sent` in the folder marks a report that has not arrived; the next start tries
+again, for 30 days. `sent.txt` has the name the other side gave it. The same report is
+the same bytes every time, so the other side can tell one it already has. Without
+`post_bug_report` nothing is sent, and before a report is, nothing asks the network.
+Test: `tests/bug_report/test_bug_pack.py`.
 
 ## Diagnostic replay (always-on, windowed builds)
 

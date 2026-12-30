@@ -81,6 +81,7 @@
 #include "cyc_ring.h"
 #include "cyc_state.h"
 #include "cyc_bug_report.h"
+#include "cyc_bug_upload.h"
 #ifdef NESRECOMP_NET
 #include "cyc_net.h"
 #endif
@@ -1361,7 +1362,8 @@ static void tcp_replay_report(int id, const char *line)
 }
 
 /* The player's bug report (cyc_bug_report.h). With "text": written at once.
- * With "type": those characters typed into the open box. */
+ * With "type": those characters typed into the open box. "send": 1 sends it
+ * to the title's maker as well, as the box does; without that it is only saved. */
 static void tcp_bug_report(int id, const char *line)
 {
     char text[1024], out[1300], err[1400] = "", q[1500], f[1600];
@@ -1384,6 +1386,11 @@ static void tcp_bug_report(int id, const char *line)
         cyc_tcp_err(id, err);
         return;
     }
+#ifdef CYC_WITH_RECOMP_UI
+    long send = 0;
+    cyc_tcp_long(line, "send", &send);
+    if (send && s_have_menu) cyc_bug_upload_send(out);
+#endif
     cyc_tcp_quote(out, q, sizeof(q));
     snprintf(f, sizeof(f), "\"path\":%s", q);
     cyc_tcp_ok(id, f);
@@ -2445,6 +2452,9 @@ int cyc_sdl_main(const char *title_in, int scale)
     cyc_replay_set_config_path(s_set_path);
     cyc_replay_init(title);
     cyc_bug_init(title, s_set_path);
+#ifdef CYC_WITH_RECOMP_UI
+    if (s_have_menu) cyc_bug_upload_init();
+#endif
 
     char disk_hint[64];
     const double frame_seconds = cyc_host_frame_seconds();
@@ -2577,7 +2587,17 @@ int cyc_sdl_main(const char *title_in, int scale)
         {
             char folder[1300];
             const int r = cyc_bug_ui_result(folder, sizeof(folder));
-            if (r == 1) { save_settings(); note("BUG REPORT SAVED", bug_folder_name(folder)); }
+            if (r == 1) {
+                const bool send = s_set.bug_send && cyc_bug_upload_available();
+                save_settings();
+                note(send ? "SENDING THE BUG REPORT" : "BUG REPORT SAVED", bug_folder_name(folder));
+                if (send) cyc_bug_upload_send(folder);
+            }
+            char text[128];
+            const int sent = cyc_bug_upload_result(text, sizeof(text));
+            if (sent == 1) note("BUG REPORT SENT", text[0] ? text : "Thank you!");
+            else if (sent == 2) note("BUG REPORT SAVED", "Could not send it now. The next start tries again.");
+            else if (sent == 3) note("BUG REPORT SAVED", "It could not be sent.");
         }
         if (s_have_menu && !bug_open && (edge[CYC_SC_BUG_REPORT] || cyc_bug_ui_take_request())) {
             char why[200] = "";
@@ -2585,7 +2605,7 @@ int cyc_sdl_main(const char *title_in, int scale)
             const uint32_t *pic = picture(&pw, &ph);
             if (cyc_bug_capture(pic, pw, ph, why, sizeof(why))) {
                 cyc_ui_close_all();
-                cyc_bug_ui_open(&s_set.bug_checkpoints, !states_available());
+                cyc_bug_ui_open(&s_set.bug_checkpoints, cyc_bug_upload_available() ? &s_set.bug_send : NULL, !states_available());
                 bug_open = true;
                 printf("[cyc ui] f=%ld bug report open\n", s_frames_done);
                 fflush(stdout);
@@ -2970,6 +2990,9 @@ int cyc_sdl_main(const char *title_in, int scale)
     cyc_touch_stop();
     SDL_DestroyRenderer(s_ren);
     SDL_DestroyWindow(s_win);
+#ifdef CYC_WITH_RECOMP_UI
+    cyc_bug_upload_shutdown();   /* a report sent just before the end: after the window, before SDL's threads go */
+#endif
     SDL_Quit();
 #ifdef NESRECOMP_NET
     if(nes_netplay_active())return 3;

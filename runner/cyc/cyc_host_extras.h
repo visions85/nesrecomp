@@ -169,6 +169,13 @@ typedef struct CycHostExtras {
     /* The title looks for a newer release of itself, and the launcher tells
      * the player (recomp_launcher.h RecompLauncherCUpdateCheck). */
     const struct RecompLauncherCUpdateCheck *update_check;
+    /* The title's maker takes bug reports over the network (cyc_bug_upload.h):
+     * posts the file `zip` there. Returns the HTTP status with the start of the
+     * answer's text in `answer`, 0 when nothing answered, -1 when this system
+     * has nothing to send it with. Called on a thread of its own, which may
+     * wait. Only for a report the player chose to send. NULL: reports stay on
+     * the player's disk. */
+    int (*post_bug_report)(void *ctx, const char *zip, char *answer, size_t cap);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

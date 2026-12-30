@@ -89,7 +89,9 @@ class Segment:
         while i < len(lines) and lines[i] != 'BEGIN':
             key, _, value = lines[i].partition(' ')
             if key == 'OPTION':
-                self.options.append(value)
+                # a report that was sent has "~" for its player's home folder (cyc_bug_upload.h)
+                name, space, setting = value.partition(' ')
+                self.options.append(name + space + (os.path.expanduser(setting) if setting.startswith(('~/', '~\\')) else setting))
             else:
                 self.header[key] = value
             i += 1
