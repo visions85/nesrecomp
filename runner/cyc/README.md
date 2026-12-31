@@ -1669,8 +1669,10 @@ Other subsystems add a line with `cyc_path_report_register(name, fn, ctx)`
 
 ## Bug report (recomp-ui windows)
 
-F9, Back + Y on a controller, or the menu's System > "Report a bug" freezes the
-game and opens a text box. Ctrl+Enter or Start saves, Escape or B cancels (the
+F9, Back + Y on a controller (both can be changed: the launcher's Controls page,
+`[Keyboard.Shortcuts]` / `[Gamepad.Shortcuts]` `bug_report`, or a title's own screen
+with `cyc_mod_input_capture_shortcut`), or the menu's System > "Report a bug" freezes
+the game and opens a text box. Ctrl+Enter or Start saves, Escape or B cancels (the
 text is kept for the next time). The result is one folder,
 `bug-reports/YYYYMMDD-HHMMSS/` beside the executable: `report.txt` (the text and
 what the program knows), `screenshot.png`, `now.cycstate` and the last N segments

@@ -233,10 +233,13 @@ void cyc_mod_set_video_host(const CycModVideoHost *host);
  *   (after everything held when it starts is released) and binds it to the
  *   action: the key binding for a key, the controller binding otherwise. An
  *   action of the same player that had that key or button gets the old one
- *   (a swap). Escape cancels. While listening, and until the bound input is
+ *   (a swap). Escape cancels. Backspace takes the action's key and controller
+ *   binding away; player 1's A stays (a menu could not be used any more, nor
+ *   this undone). While listening, and until the bound input is
  *   released, the game reads no buttons and no shortcut fires. config.ini is
  *   saved. capture_poll: 0 listening (or still held), 1 a key bound, 2 a
- *   controller input bound, -1 nothing pending / cancelled.
+ *   controller input bound, 3 cleared, -1 nothing pending / cancelled, -3 A
+ *   not cleared.
  * reset: the player's buttons back to the defaults (the game's profile
  *   included), saved. All callable from frame_end or a hook site; without a
  *   window every call fails. Bindings are this machine's own: online play
@@ -251,6 +254,11 @@ void cyc_mod_input_capture_cancel(void);
 bool cyc_mod_input_reset(int player);
 /* A shortcut's key and controller binding (CycShortcut), as cyc_mod_input_binding. */
 bool cyc_mod_input_shortcut(int shortcut, int *key, int *pad);
+/* capture for a shortcut: the next key, trigger or controller button; buttons
+ * held together make a chord, complete when the first is let go. One that is
+ * taken (cyc_shortcut_free) is refused, nothing swaps: capture_poll says -2.
+ * Escape cancels, except for the menu's shortcut, which may have it. */
+bool cyc_mod_input_capture_shortcut(int shortcut);
 /* The game buttons on the right stick (CycInputProfile stick_first): on 1 / 0
  * sets and saves it, -1 asks. Returns what holds now, -1 without a window. */
 int  cyc_mod_input_stick(int on);
@@ -264,6 +272,7 @@ typedef struct {
     bool (*reset)(int player);
     bool (*shortcut)(int shortcut, int *key, int *pad);
     int  (*stick)(int on);
+    bool (*capture_shortcut)(int shortcut);
 } CycModInputHost;
 void cyc_mod_set_input_host(const CycModInputHost *host);
 /* CPU writes to $2006 (completed address) and $2007 (address/value before the

@@ -99,6 +99,30 @@ void cyc_bindings_default(CycBindings *b)
     b->shortcut[CYC_SC_QUICK_LOAD]   = (CycBinding){ 0, CYC_PAD_COMBO((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) };
 }
 
+static uint32_t pad_mask(int v)
+{
+    return CYC_PAD_IS_BUTTON(v) && v <= 32 ? 1u << (v - 1) : CYC_PAD_IS_COMBO(v) ? (uint32_t)(v - 1000) : 0;
+}
+bool cyc_shortcut_free(const CycBindings *b, int shortcut, bool pad, int v)
+{
+    if (shortcut < 0 || shortcut >= CYC_SC_COUNT || v <= 0) return false;
+    for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) {
+        if (pad ? b->source[p] == 0 : b->source[p] != 1) continue;      /* (this player does not read it) */
+        for (int i = 0; i < CYC_INPUT_BUTTONS; ++i)
+            if (v == (pad ? b->button[p][i].pad : b->button[p][i].key)) return false;
+        for (int i = 0; i < CYC_GAME_BUTTONS; ++i)
+            if (v == (pad ? b->game_button[p][i].pad : b->game_button[p][i].key)) return false;
+    }
+    const uint32_t mask = pad ? pad_mask(v) : 0;
+    for (int s = 0; s < CYC_SC_COUNT; ++s) {
+        if (s == shortcut || (b->shortcut_off & (1u << s))) continue;
+        if (v == (pad ? b->shortcut[s].pad : b->shortcut[s].key)) return false;
+        const uint32_t other = pad ? pad_mask(b->shortcut[s].pad) : 0, both = mask & other;
+        if (both && (both == mask || both == other)) return false;
+    }
+    return true;
+}
+
 /* ---- text forms ---- */
 
 void cyc_key_text(int sc, char *out, size_t n)

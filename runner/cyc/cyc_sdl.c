@@ -923,9 +923,12 @@ static void read_frame(CycInputFrame *f)
 /* ---- button bindings changed by the game (cyc_mod_input_*, cyc_mod.h) ----
  * The game calls from the emulation thread; capture_step() runs on the window
  * thread once per loop with the polled devices and owns s_set.bind's changes. */
-enum { CAP_IDLE, CAP_RELEASE, CAP_LISTEN, CAP_HOLD };
+enum { CAP_IDLE, CAP_RELEASE, CAP_LISTEN, CAP_CHORD, CAP_HOLD };
 static SDL_SpinLock s_cap_lock;
 static int  s_cap_phase = CAP_IDLE, s_cap_player, s_cap_action;
+static int  s_cap_shortcut = -1;            /* listening for this shortcut, not for a player's action */
+static int  s_cap_chord_pad;                /* CAP_CHORD: the controller, and its buttons so far */
+static uint32_t s_cap_chord;
 static int  s_cap_result = -1;              /* capture_poll's answer once idle */
 static int  s_cap_done;                     /* the answer while the input is still held */
 static int  s_cap_reset = -1;               /* a queued reset: the player */
@@ -953,17 +956,25 @@ static bool input_key_name(int key, char *out, size_t cap)
     cyc_key_text(key, out, cap);
     return true;
 }
-static bool input_capture(int player, int action)
+static bool capture_start(int player, int action, int shortcut)
 {
-    if (!bind_slot(&s_set.bind, player, action)) return false;
     SDL_AtomicLock(&s_cap_lock);
     s_cap_player = player;
     s_cap_action = action;
+    s_cap_shortcut = shortcut;
     s_cap_result = s_cap_done = -1;
     s_cap_cancel = false;
     s_cap_phase = CAP_RELEASE;
     SDL_AtomicUnlock(&s_cap_lock);
     return true;
+}
+static bool input_capture(int player, int action)
+{
+    return bind_slot(&s_set.bind, player, action) && capture_start(player, action, -1);
+}
+static bool input_capture_shortcut(int shortcut)
+{
+    return shortcut >= 0 && shortcut < CYC_SC_COUNT && capture_start(0, 0, shortcut);
 }
 static int input_capture_poll(void)
 {
@@ -975,7 +986,7 @@ static int input_capture_poll(void)
 static void input_capture_cancel(void)
 {
     SDL_AtomicLock(&s_cap_lock);
-    if (s_cap_phase == CAP_RELEASE || s_cap_phase == CAP_LISTEN) s_cap_cancel = true;
+    if (s_cap_phase == CAP_RELEASE || s_cap_phase == CAP_LISTEN || s_cap_phase == CAP_CHORD) s_cap_cancel = true;
     SDL_AtomicUnlock(&s_cap_lock);
 }
 static bool input_reset(int player)
@@ -1003,7 +1014,8 @@ static int input_stick(int on)
     return now;
 }
 static const CycModInputHost s_input_host = { input_family, input_binding, input_key_name, input_capture,
-                                              input_capture_poll, input_capture_cancel, input_reset, input_shortcut, input_stick };
+                                              input_capture_poll, input_capture_cancel, input_reset, input_shortcut, input_stick,
+                                              input_capture_shortcut };
 
 /* anything held: a key, a controller button or a trigger past half */
 static bool frame_any_held(const CycInputFrame *f)
@@ -1027,6 +1039,25 @@ static int frame_pick(const CycInputFrame *f, int *v)
         if (f->pad_axes[i][SDL_CONTROLLER_AXIS_TRIGGERRIGHT] > 16384) { *v = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1); return 2; }
     }
     return 0;
+}
+/* A shortcut's binding, once it is complete (frame_pick's answer, 0 before that). A controller button may be the first of a
+ * chord: *phase is CAP_CHORD until one of its buttons is let go. */
+static int shortcut_pick(const CycInputFrame *f, int *phase, int *v)
+{
+    if (*phase == CAP_LISTEN) {
+        const int kind = frame_pick(f, v);
+        if (kind != 2 || !CYC_PAD_IS_BUTTON(*v)) return kind;
+        for (s_cap_chord_pad = 0; !f->pad_buttons[s_cap_chord_pad]; ) ++s_cap_chord_pad;
+        s_cap_chord = f->pad_buttons[s_cap_chord_pad];
+        *phase = CAP_CHORD;
+        return 0;
+    }
+    const uint32_t now = s_cap_chord_pad < f->pad_count ? f->pad_buttons[s_cap_chord_pad] : 0;
+    if ((now & s_cap_chord) == s_cap_chord) { s_cap_chord = now; return 0; }
+    int first = 0;
+    while (!(s_cap_chord >> first & 1)) ++first;
+    *v = s_cap_chord == 1u << first ? CYC_PAD_BUTTON(first) : CYC_PAD_COMBO(s_cap_chord);
+    return 2;
 }
 static void bindings_changed(void)
 {
@@ -1052,13 +1083,32 @@ static bool capture_step(const CycInputFrame *f, CycInputState *st)
         memcpy(s_set.bind.game_button[reset], d.game_button[reset], sizeof d.game_button[reset]);
     }
     int phase = s_cap_phase, kind = 0, v = 0;
-    bool cancel = s_cap_cancel && (phase == CAP_RELEASE || phase == CAP_LISTEN);
+    const int shortcut = s_cap_shortcut;
+    const bool listens = phase == CAP_LISTEN || phase == CAP_CHORD;
+    bool cancel = s_cap_cancel && (phase == CAP_RELEASE || listens);
     s_cap_cancel = false;
-    if (cancel || (phase == CAP_LISTEN && f->keys[SDL_SCANCODE_ESCAPE])) {
+    if (cancel || (listens && f->keys[SDL_SCANCODE_ESCAPE] && shortcut != CYC_SC_MENU)) {   /* (the menu's own key by default: it can have it back) */
         s_cap_done = -1;
         phase = CAP_HOLD;     /* Escape (or the game's cancel) is released before input resumes */
     } else if (phase == CAP_RELEASE) {
         if (!frame_any_held(f)) phase = CAP_LISTEN;
+    } else if (listens && f->keys[SDL_SCANCODE_BACKSPACE]) {      /* taken away, key and controller (the launcher's Backspace) */
+        CycBinding *slot = shortcut >= 0 ? &s_set.bind.shortcut[shortcut] : bind_slot(&s_set.bind, s_cap_player, s_cap_action);
+        const bool needed = shortcut < 0 && s_cap_player == 0 && s_cap_action == 0;
+        if (!needed) { slot->key = slot->pad = 0; kind = 3; }
+        s_cap_done = needed ? -3 : 3;
+        phase = CAP_HOLD;
+    } else if (listens && shortcut >= 0) {
+        kind = shortcut_pick(f, &phase, &v);
+        if (kind) {
+            const bool taken = !cyc_shortcut_free(&s_set.bind, shortcut, kind == 2, v);
+            CycBinding *slot = &s_set.bind.shortcut[shortcut];
+            if (!taken && kind == 1) slot->key = v;
+            if (!taken && kind == 2) slot->pad = v;
+            s_cap_done = taken ? -2 : kind;
+            if (taken) kind = 0;
+            phase = CAP_HOLD;
+        }
     } else if (phase == CAP_LISTEN && (kind = frame_pick(f, &v)) != 0) {
         CycBinding *slot = bind_slot(&s_set.bind, s_cap_player, s_cap_action);
         int old = kind == 1 ? slot->key : slot->pad;
@@ -1078,7 +1128,10 @@ static bool capture_step(const CycInputFrame *f, CycInputState *st)
     s_cap_phase = phase;
     SDL_AtomicUnlock(&s_cap_lock);
     if (reset >= 0 || kind || stick) {
-        if (kind) printf("[cyc input] game bound player %d action %d: %s %d\n", s_cap_player + 1, s_cap_action,
+        if (kind == 3 && shortcut >= 0) printf("[cyc input] game cleared shortcut %s\n", cyc_shortcut_key(shortcut));
+        else if (kind == 3) printf("[cyc input] game cleared player %d action %d\n", s_cap_player + 1, s_cap_action);
+        else if (kind && shortcut >= 0) printf("[cyc input] game bound shortcut %s: %s %d\n", cyc_shortcut_key(shortcut), kind == 1 ? "key" : "pad", v);
+        else if (kind) printf("[cyc input] game bound player %d action %d: %s %d\n", s_cap_player + 1, s_cap_action,
                          kind == 1 ? "key" : "pad", v);
         fflush(stdout);
         bindings_changed();

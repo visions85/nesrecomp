@@ -49,6 +49,7 @@ static char s_shortcut_label[CYC_SC_COUNT][96];
 static char s_accept_label[32] = "Enter / A", s_back_label[32] = "Backspace / B";
 static char s_axis_key[MAX_AXES][24];
 static char s_shortcut_key[CYC_SC_COUNT][24];
+static char s_states_help[160], s_rewind_help[160], s_bug_help[160];   /* they name the key */
 static uint64_t s_quit_armed;
 static const char *const s_synthesis_choices[] = { "Legacy (default)", "Band-limited" };
 /* LinearFilter / SharpFilter as one choice (recomp-ui's launcher shows the same three). */
@@ -311,6 +312,11 @@ static void refresh(void)
         if (!s_host.settings->bind.shortcut[i].key && !s_host.settings->bind.shortcut[i].pad)
             snprintf(hint, sizeof(hint), "unbound");
         snprintf(s_shortcut_label[i], sizeof(s_shortcut_label[i]), "%s: %s", cyc_shortcut_label(i), hint);
+        if (i == CYC_SC_STATE_MENU) snprintf(s_states_help, sizeof(s_states_help), "Browse twelve save slots with thumbnails (%s).", hint);
+        if (i == CYC_SC_REWIND) snprintf(s_rewind_help, sizeof(s_rewind_help), "Choose an earlier moment and resume there (%s).", hint);
+        if (i == CYC_SC_BUG_REPORT)
+            snprintf(s_bug_help, sizeof(s_bug_help), "Freeze the game, describe the problem and %s it with the last save states (%s).",
+                     cyc_bug_upload_available() ? "send" : "save", hint);
     }
 }
 
@@ -618,11 +624,9 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
 #ifdef __ANDROID__   /* (no --launcher to bring it back with) */
     add("cyc.launcher", "System", "Show the launcher at start", "The window with your games and settings.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
 #endif
-    add("cyc.states", "System", "Save states", "Browse twelve save slots with thumbnails (F7).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
-    add("cyc.rewind", "System", "Rewind", "Choose an earlier moment and resume there (F8).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
-    add("cyc.bug_report", "System", "Report a bug", cyc_bug_upload_available()
-        ? "Freeze the game, describe the problem and send it with the last save states (F9)."
-        : "Freeze the game, describe the problem and save it with the last save states (F9).", RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
+    add("cyc.states", "System", "Save states", s_states_help, RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
+    add("cyc.rewind", "System", "Rewind", s_rewind_help, RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
+    add("cyc.bug_report", "System", "Report a bug", s_bug_help, RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
     refresh();
 
     RecompRuntimeUiStandardConfig std;

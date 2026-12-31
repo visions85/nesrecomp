@@ -383,6 +383,10 @@ bool cyc_mod_input_capture(int player, int action)
     return s_mod_input && s_mod_input->capture && action >= 0 && action < CYC_MOD_INPUT_ACTIONS &&
            s_mod_input->capture(player, action);
 }
+bool cyc_mod_input_capture_shortcut(int shortcut)
+{
+    return s_mod_input && s_mod_input->capture_shortcut && s_mod_input->capture_shortcut(shortcut);
+}
 int cyc_mod_input_capture_poll(void) { return s_mod_input && s_mod_input->capture_poll ? s_mod_input->capture_poll() : -1; }
 void cyc_mod_input_capture_cancel(void) { if (s_mod_input && s_mod_input->capture_cancel) s_mod_input->capture_cancel(); }
 bool cyc_mod_input_shortcut(int shortcut, int *key, int *pad)

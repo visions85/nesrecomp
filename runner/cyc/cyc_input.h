@@ -127,6 +127,11 @@ const char *cyc_button_key(int button);        /* "a" "b" "select" "start" "up" 
 const char *cyc_button_label(int button);      /* "A" ... "Right" */
 const char *cyc_shortcut_key(int shortcut);    /* "disk" "menu" "fast_forward" "screenshot" "fullscreen" "state_menu" "rewind" .. */
 const char *cyc_shortcut_label(int shortcut);  /* "Disk (swap side)" ... */
+/* Whether a shortcut may take key v (pad false) or controller binding v (true):
+ * nothing else has it. What a shortcut holds is no longer the game's, so a key
+ * or a button somebody plays with is not free; a chord is, unless it is part of
+ * another shortcut's chord or has that chord in it (both would go off). */
+bool cyc_shortcut_free(const CycBindings *b, int shortcut, bool pad, int v);
 
 /* Text forms (config.ini): false when the text names nothing SDL knows. */
 void cyc_key_text(int scancode, char *out, size_t n);

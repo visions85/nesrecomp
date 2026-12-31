@@ -284,6 +284,32 @@ static void evaluation(void)
     memset(keys, 0, sizeof(keys));
 }
 
+/* What a shortcut may be moved to: nothing somebody plays with, no other shortcut's. */
+static void shortcut_free(void)
+{
+    CycBindings b;
+    cyc_bindings_default(&b);
+    const int bug = CYC_SC_BUG_REPORT, back = 1 << SDL_CONTROLLER_BUTTON_BACK, y = 1 << SDL_CONTROLLER_BUTTON_Y;
+    CHECK(cyc_shortcut_free(&b, bug, false, SDL_SCANCODE_F10));
+    CHECK(cyc_shortcut_free(&b, bug, false, SDL_SCANCODE_F9));             /* its own */
+    CHECK(!cyc_shortcut_free(&b, bug, false, SDL_SCANCODE_Z));             /* player 1's A */
+    CHECK(!cyc_shortcut_free(&b, bug, false, SDL_SCANCODE_F8));            /* rewind */
+    CHECK(!cyc_shortcut_free(&b, bug, false, 0) && !cyc_shortcut_free(&b, CYC_SC_COUNT, false, SDL_SCANCODE_F10));
+    b.shortcut_off = 1u << CYC_SC_DISK;
+    CHECK(cyc_shortcut_free(&b, bug, false, SDL_SCANCODE_D));
+    b.button[1][0].key = SDL_SCANCODE_K;                                   /* player 2 plays on a controller: not read */
+    CHECK(cyc_shortcut_free(&b, bug, false, SDL_SCANCODE_K));
+    CHECK(cyc_shortcut_free(&b, bug, true, CYC_PAD_COMBO(back | y)));
+    CHECK(cyc_shortcut_free(&b, bug, true, CYC_PAD_COMBO(back | 1 << SDL_CONTROLLER_BUTTON_B)));
+    CHECK(cyc_shortcut_free(&b, bug, true, CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_GUIDE)));
+    CHECK(!cyc_shortcut_free(&b, bug, true, CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_A)));
+    CHECK(!cyc_shortcut_free(&b, bug, true, CYC_PAD_COMBO(back | 1 << SDL_CONTROLLER_BUTTON_LEFTSTICK)));       /* save states */
+    CHECK(!cyc_shortcut_free(&b, bug, true, CYC_PAD_COMBO(back | y | 1 << SDL_CONTROLLER_BUTTON_LEFTSTICK)));   /* has them in it */
+    CHECK(!cyc_shortcut_free(&b, bug, true, CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_LEFTSTICK)));                  /* a part of them */
+    CHECK(!cyc_shortcut_free(&b, bug, true, CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1)));                /* fast forward */
+    CHECK(cyc_shortcut_free(&b, bug, true, CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1)));
+}
+
 typedef struct { int loads; char value[32]; } GameKeys;
 
 static void logical_seats(void)
@@ -633,6 +659,7 @@ int main(int argc, char **argv)
     text_forms();
     defaults();
     evaluation();
+    shortcut_free();
     fullscreen_chord();
     logical_seats();
     persistence(argc > 1 ? argv[1] : ".");
