@@ -385,6 +385,13 @@ bool cyc_mod_input_capture(int player, int action)
 }
 int cyc_mod_input_capture_poll(void) { return s_mod_input && s_mod_input->capture_poll ? s_mod_input->capture_poll() : -1; }
 void cyc_mod_input_capture_cancel(void) { if (s_mod_input && s_mod_input->capture_cancel) s_mod_input->capture_cancel(); }
+bool cyc_mod_input_shortcut(int shortcut, int *key, int *pad)
+{
+    if (key) *key = 0;
+    if (pad) *pad = 0;
+    return s_mod_input && s_mod_input->shortcut && key && pad && s_mod_input->shortcut(shortcut, key, pad);
+}
+int cyc_mod_input_stick(int on) { return s_mod_input && s_mod_input->stick ? s_mod_input->stick(on) : -1; }
 bool cyc_mod_input_reset(int player) { return s_mod_input && s_mod_input->reset && s_mod_input->reset(player); }
 void cyc_mod_set_apu_audio_mute(uint8_t mask) { apu_set_audio_mute(mask); }
 

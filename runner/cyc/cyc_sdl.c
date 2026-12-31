@@ -542,7 +542,8 @@ static void note(const char *title, const char *body)
     fflush(stdout);
 }
 
-static void state_slot(char *out, size_t n)
+/* The save states' base path. image_name: under the image's own name although the title gives them one. */
+static void state_slot(char *out, size_t n, bool image_name)
 {
     char stem[512];
     const char *base = s_image, *s1 = strrchr(s_image, '/'), *s2 = strrchr(s_image, '\\');
@@ -551,6 +552,7 @@ static void state_slot(char *out, size_t n)
     snprintf(stem, sizeof(stem), "%s", *base ? base : "game");
     char *dot = strrchr(stem, '.');
     if (dot && dot != stem) *dot = 0;
+    if (!image_name && s_extras && s_extras->state_name) snprintf(stem, sizeof(stem), "%s", s_extras->state_name);
     char dir[1100];
     char *base_path = SDL_GetBasePath();
     if (base_path) { snprintf(dir, sizeof(dir), "%ssaves", base_path); SDL_free(base_path); }
@@ -618,7 +620,7 @@ static const char *bug_folder_name(const char *path)
 static bool save_state_slot(void)
 {
     char path[1200], err[256];
-    state_slot(path, sizeof(path));
+    state_slot(path, sizeof(path), false);
     bool ok = save_state_to(path, err, sizeof(err));
     note(ok ? "STATE SAVED" : "STATE NOT SAVED", ok ? NULL : err);
     return ok;
@@ -627,7 +629,7 @@ static bool save_state_slot(void)
 static bool load_state_slot(void)
 {
     char path[1200], err[256];
-    state_slot(path, sizeof(path));
+    state_slot(path, sizeof(path), false);
     bool ok = load_state_from(path, err, sizeof(err));
     note(ok ? "STATE LOADED" : "STATE NOT LOADED", ok ? NULL : err);
     return ok;
@@ -927,6 +929,7 @@ static int  s_cap_phase = CAP_IDLE, s_cap_player, s_cap_action;
 static int  s_cap_result = -1;              /* capture_poll's answer once idle */
 static int  s_cap_done;                     /* the answer while the input is still held */
 static int  s_cap_reset = -1;               /* a queued reset: the player */
+static bool s_cap_stick;                    /* the right stick's switch was turned: keep it */
 static bool s_cap_cancel;
 
 static CycBinding *bind_slot(CycBindings *b, int player, int action)
@@ -983,8 +986,24 @@ static bool input_reset(int player)
     SDL_AtomicUnlock(&s_cap_lock);
     return true;
 }
+static bool input_shortcut(int shortcut, int *key, int *pad)
+{
+    if (shortcut < 0 || shortcut >= CYC_SC_COUNT) return false;
+    *key = s_set.bind.shortcut[shortcut].key;
+    *pad = s_set.bind.shortcut[shortcut].pad;
+    return true;
+}
+static int input_stick(int on)
+{
+    if (!s_set.bind.stick_first) return -1;
+    SDL_AtomicLock(&s_cap_lock);
+    if (on >= 0 && s_set.bind.stick_off != !on) { s_set.bind.stick_off = !on; s_cap_stick = true; }
+    const int now = !s_set.bind.stick_off;
+    SDL_AtomicUnlock(&s_cap_lock);
+    return now;
+}
 static const CycModInputHost s_input_host = { input_family, input_binding, input_key_name, input_capture,
-                                              input_capture_poll, input_capture_cancel, input_reset };
+                                              input_capture_poll, input_capture_cancel, input_reset, input_shortcut, input_stick };
 
 /* anything held: a key, a controller button or a trigger past half */
 static bool frame_any_held(const CycInputFrame *f)
@@ -1023,6 +1042,8 @@ static bool capture_step(const CycInputFrame *f, CycInputState *st)
     SDL_AtomicLock(&s_cap_lock);
     reset = s_cap_reset;
     s_cap_reset = -1;
+    const bool stick = s_cap_stick;
+    s_cap_stick = false;
     if (reset >= 0) {
         CycBindings d;
         cyc_bindings_default(&d);
@@ -1056,7 +1077,7 @@ static bool capture_step(const CycInputFrame *f, CycInputState *st)
     }
     s_cap_phase = phase;
     SDL_AtomicUnlock(&s_cap_lock);
-    if (reset >= 0 || kind) {
+    if (reset >= 0 || kind || stick) {
         if (kind) printf("[cyc input] game bound player %d action %d: %s %d\n", s_cap_player + 1, s_cap_action,
                          kind == 1 ? "key" : "pad", v);
         fflush(stdout);
@@ -1157,6 +1178,7 @@ static int      s_pad_hold[SDL_CONTROLLER_BUTTON_MAX];
 static int      s_act_hold[CYC_INPUT_PLAYERS][CYC_INPUT_BUTTONS];
 static int      s_game_hold[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS];
 static CycInputTaps s_taps;
+static uint32_t s_chord[CYC_INPUT_MAX_PADS];   /* buttons of a quick state's chord, until they are let go */
 static int      s_sc_hold[CYC_SC_COUNT];
 static char     s_ui_shot[1024];
 static int      s_ui_shot_id = -1;
@@ -2393,8 +2415,11 @@ int cyc_sdl_main(const char *title_in, int scale)
     CycUiHost host = { &s_set, s_extras, s_fds, apply_settings, save_settings, request_quit, frames_done, now_ms, title,
                        save_state_slot, load_state_slot, cyc_session_mods_provider(), s_image, state_mods_changed };
     cyc_session_on_mods_changed(cyc_state_ui_reset);   /* a game's own settings screen (cyc_mod.h) */
-    char state_path[1200]; state_slot(state_path, sizeof(state_path));
+    char state_path[1200], state_path_old[1200];
+    state_slot(state_path, sizeof(state_path), false);
+    state_slot(state_path_old, sizeof(state_path_old), true);
     host.state_path = state_path;
+    host.state_path_old = strcmp(state_path, state_path_old) ? state_path_old : NULL;
     host.state_serialize = cyc_state_save;
     host.state_restore = restore_state_blob;
     host.states_available = states_available;
@@ -2558,6 +2583,10 @@ int cyc_sdl_main(const char *title_in, int scale)
         CycInputFrame in;
         CycInputState st;
         read_frame(&in);
+        for (int i = 0; i < CYC_INPUT_MAX_PADS; ++i) {         /* a quick state's chord is let go button by button: none of it is the game's */
+            s_chord[i] = i < in.pad_count ? s_chord[i] & in.pad_buttons[i] : 0;
+            in.pad_buttons[i] &= ~s_chord[i];
+        }
         cyc_input_eval(&s_set.bind, &in, &st);
         for (int p = 0; p < CYC_INPUT_PLAYERS; ++p)            /* TCP-held actions */
             for (int b = 0; b < CYC_INPUT_BUTTONS; ++b)
@@ -2633,6 +2662,22 @@ int cyc_sdl_main(const char *title_in, int scale)
             cyc_ui_open_states(edge[CYC_SC_REWIND]);
         }
 #endif
+        if ((edge[CYC_SC_QUICK_SAVE] || edge[CYC_SC_QUICK_LOAD]) && !open && !menu_open()) {
+            const int which = edge[CYC_SC_QUICK_SAVE] ? CYC_SC_QUICK_SAVE : CYC_SC_QUICK_LOAD;
+            const bool load = which == CYC_SC_QUICK_LOAD;
+#ifdef CYC_WITH_RECOMP_UI
+            if (s_have_menu) {
+                char err[256] = "";
+                if (!load) { int pw, ph; const uint32_t *pic = state_picture(&pw, &ph); cyc_state_ui_picture(pic, pw, ph); }
+                const bool ok = cyc_state_ui_quick(load, err, sizeof(err));
+                note(load ? ok ? "STATE LOADED" : "STATE NOT LOADED" : ok ? "STATE SAVED" : "STATE NOT SAVED", ok ? NULL : err);
+            } else
+#endif
+            (void)(load ? load_state_slot() : save_state_slot());
+            const int v = s_set.bind.shortcut[which].pad;
+            const uint32_t chord = CYC_PAD_IS_BUTTON(v) ? 1u << (v - 1) : CYC_PAD_IS_COMBO(v) ? (uint32_t)(v - 1000) : 0;
+            for (int i = 0; i < in.pad_count; ++i) if ((in.pad_buttons[i] & chord) == chord) s_chord[i] |= chord;
+        }
         if (edge[CYC_SC_SCREENSHOT]) {
             char name[64];
             int pw, ph;

@@ -24,7 +24,7 @@
 
 namespace {
 namespace fs = std::filesystem;
-constexpr int Slots = 12, TW = 192, TH = 108;
+constexpr int Slots = 13, TW = 192, TH = 108;                       /* 0: the quick state, then slot 1 to 12 */
 constexpr size_t MaxBlob = 64u * 1024u * 1024u, HistoryBudget = 128u * 1024u * 1024u;
 struct Thumb {
     std::array<uint32_t, TW * TH> pixels{};
@@ -44,7 +44,7 @@ std::array<Slot, Slots> slots;
 Thumb live;
 std::string message;
 std::string slot_base;
-int mode, selected, cursor, depth = 100, interval = 4, columns = 4;
+int mode, selected = 1, cursor, depth = 100, interval = 4, columns = 4;
 bool scroll_selection;
 bool enabled = true;
 long last_capture = -1;
@@ -65,10 +65,25 @@ void announce(const char *text) {
     std::printf("[cyc states] f=%ld %s\n", host.frames_done ? host.frames_done() : 0, text);
     std::fflush(stdout);
 }
-fs::path path_for(int slot) {
-    fs::path base = fs::u8path(slot_base);
-    char suffix[24]; std::snprintf(suffix, sizeof(suffix), ".slot%02d", slot + 1);
-    return base.parent_path() / (base.stem().u8string() + suffix + base.extension().u8string());
+fs::path path_for(int slot, const std::string &base_name = slot_base) {
+    fs::path base = fs::u8path(base_name);
+    if (!slot) return base;
+    char suffix[24]; std::snprintf(suffix, sizeof(suffix), ".slot%02d", slot);
+    return base.parent_path() / fs::u8path(base.stem().u8string() + suffix + base.extension().u8string());
+}
+/* What an earlier version saved under the image's name; nothing is written over. */
+void adopt(const char *old_base) {
+    if (!old_base) return;
+    for (int i = 0; i < Slots; ++i) {
+        auto from = path_for(i, old_base), to = path_for(i);
+        std::error_code ec;
+        if (!fs::is_regular_file(from, ec) || fs::exists(to, ec)) continue;
+        fs::rename(from, to, ec);
+        if (ec) continue;
+        from += ".thumb"; to += ".thumb";
+        fs::rename(from, to, ec);
+        std::printf("[cyc states] slot %d renamed: %s\n", i, to.stem().u8string().c_str());
+    }
 }
 bool read_file(const fs::path &path, std::vector<uint8_t> &data, size_t maximum = MaxBlob) {
     std::error_code ec;
@@ -114,11 +129,13 @@ void scan_slot(int index) {
     std::memcpy(s.thumb.pixels.data(), preview.data() + 20, sizeof(s.thumb.pixels));
     s.thumb.valid = true;
 }
-void save_slot() {
-    if (!available()) { announce("Save states are unavailable during online play"); return; }
-    uint8_t *raw = nullptr; size_t n = 0; char error[256]{};
-    if (!host.state_serialize(&raw, &n, error, sizeof(error))) { announce(error); return; }
-    auto path = path_for(selected);
+/* NULL: done; else why not */
+const char *save_to(int slot) {
+    static char error[256];
+    if (!available()) return "Save states are unavailable during online play";
+    uint8_t *raw = nullptr; size_t n = 0; error[0] = 0;
+    if (!host.state_serialize(&raw, &n, error, sizeof(error))) return error;
+    auto path = path_for(slot);
     bool ok = n && n <= MaxBlob && atomic_write(path, raw, n);
     if (ok && live.valid) {
         std::vector<uint8_t> preview(20 + sizeof(live.pixels));
@@ -128,18 +145,27 @@ void save_slot() {
         atomic_write(sidecar, preview.data(), preview.size());
     }
     std::free(raw);
-    if (ok) { scan_slot(selected); announce("State saved"); }
-    else announce("Could not write this save slot");
+    return ok ? nullptr : "Could not write this save slot";
+}
+const char *load_from(int slot) {
+    static char error[256];
+    if (!available()) return "Save states are unavailable during online play";
+    std::vector<uint8_t> blob;
+    if (!read_file(path_for(slot), blob)) return "No readable state in this slot";
+    error[0] = 0;
+    if (!host.state_restore(blob.data(), blob.size(), error, sizeof(error))) return error;
+    clear_history();
+    return nullptr;
+}
+void save_slot() {
+    const char *why = save_to(selected);
+    if (!why) scan_slot(selected);
+    announce(why ? why : "State saved");
 }
 void load_slot() {
-    if (!available()) { announce("Save states are unavailable during online play"); return; }
-    std::vector<uint8_t> blob;
-    if (!read_file(path_for(selected), blob)) { announce("No readable state in this slot"); return; }
-    char error[256]{};
-    if (!host.state_restore(blob.data(), blob.size(), error, sizeof(error))) { announce(error); return; }
-    clear_history();
-    mode = 0;
-    announce("State loaded");
+    const char *why = load_from(selected);
+    if (!why) mode = 0;
+    announce(why ? why : "State loaded");
 }
 void commit_rewind() {
     if (!available() || history.empty()) return;
@@ -175,6 +201,7 @@ void thumb_image(Thumb &t, ImVec2 size) {
 
 extern "C" void cyc_state_ui_init(SDL_Renderer *ren, const CycUiHost *h) {
     renderer = ren; host = *h; slot_base = h->state_path ? h->state_path : "";
+    adopt(h->state_path_old);
     ring = rbe_snap_ring_create(static_cast<uint32_t>(depth));
     if (char *base = SDL_GetBasePath()) {
         std::string path = std::string(base) + "assets/fonts/LatoLatin-Regular.ttf";
@@ -182,6 +209,11 @@ extern "C" void cyc_state_ui_init(SDL_Renderer *ren, const CycUiHost *h) {
         if (fs::is_regular_file(fs::u8path(path), ec)) font = ImGui::GetIO().Fonts->AddFontFromFileTTF(path.c_str(), 20);
         SDL_free(base);
     }
+}
+extern "C" bool cyc_state_ui_quick(bool load, char *err, size_t cap) {
+    const char *why = load ? load_from(0) : save_to(0);
+    std::snprintf(err, cap, "%s", why ? why : "");
+    return !why;
 }
 extern "C" void *cyc_state_ui_font(void) { return font; }
 extern "C" void cyc_state_ui_shutdown(void) {
@@ -268,7 +300,7 @@ extern "C" void cyc_state_ui_event(const SDL_Event *ev) {
 extern "C" void cyc_state_ui_status(char *out, size_t n) {
     long selected_frame = mode == 2 && !history.empty() ? history[cursor].frame : -1;
     std::snprintf(out, n, "\"state_panel\":\"%s\",\"state_slot\":%d,\"rewind_count\":%zu,\"rewind_frame\":%ld,\"rewind_enabled\":%s",
-        mode == 1 ? "states" : mode == 2 ? "rewind" : "closed", selected + 1, history.size(), selected_frame, enabled ? "true" : "false");
+        mode == 1 ? "states" : mode == 2 ? "rewind" : "closed", selected, history.size(), selected_frame, enabled ? "true" : "false");
 }
 extern "C" void cyc_state_ui_render(void) {
     if (!mode) return;
@@ -301,7 +333,9 @@ extern "C" void cyc_state_ui_render(void) {
             ImGui::PushID(i);
             if (i % columns) ImGui::SameLine();
             ImGui::BeginGroup();
-            char label[32]; std::snprintf(label, sizeof(label), "Slot %02d%s", i+1, selected==i ? "  selected" : "");
+            char label[32];
+            if (i) std::snprintf(label, sizeof(label), "Slot %02d%s", i, selected==i ? "  selected" : "");
+            else std::snprintf(label, sizeof(label), "Quick state%s", selected==i ? "  selected" : "");
             if (ImGui::Selectable(label, selected==i, 0, ImVec2(width, 20 * k))) selected=i;
             thumb_image(slots[i].thumb, ImVec2(width, width*TH/TW));
             if (selected == i) {

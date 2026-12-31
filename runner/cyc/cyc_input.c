@@ -18,10 +18,10 @@ _Static_assert(SDL_CONTROLLER_BUTTON_MAX <= 32, "button mask");
 static const char *const BUTTON_KEYS[CYC_INPUT_BUTTONS] = { "a", "b", "select", "start", "up", "down", "left", "right" };
 static const char *const BUTTON_LABELS[CYC_INPUT_BUTTONS] = { "A", "B", "Select", "Start", "Up", "Down", "Left", "Right" };
 static const char *const SHORTCUT_KEYS[CYC_SC_COUNT] = { "disk", "menu", "fast_forward", "screenshot", "fullscreen",
-                                                          "state_menu", "rewind", "bug_report" };
+                                                          "state_menu", "rewind", "bug_report", "quick_save", "quick_load" };
 static const char *const SHORTCUT_LABELS[CYC_SC_COUNT] = {
     "Disk (show / swap side)", "Menu", "Fast-forward (hold)", "Screenshot", "Fullscreen", "Save-state menu", "Rewind",
-    "Report a bug",
+    "Report a bug", "Quick save state", "Quick load state",
 };
 
 const char *cyc_button_key(int b) { return b >= 0 && b < CYC_INPUT_BUTTONS ? BUTTON_KEYS[b] : ""; }
@@ -50,8 +50,10 @@ void cyc_bindings_profile(CycBindings *b, const CycInputProfile *profile) {
         if (p == 0 && profile->game_key[i]) cyc_key_parse(profile->game_key[i], &b->game_button[p][i].key);
         if (profile->game_pad[i]) cyc_pad_parse(profile->game_pad[i], &b->game_button[p][i].pad);
     }
-    for (int i = 0; i < CYC_SC_COUNT; i++)
+    for (int i = 0; i < CYC_SC_COUNT; i++) {
         if (profile->shortcut_pad[i]) cyc_pad_parse(profile->shortcut_pad[i], &b->shortcut[i].pad);
+        if (profile->shortcut_key[i]) cyc_key_parse(profile->shortcut_key[i], &b->shortcut[i].key);
+    }
 }
 
 void cyc_bindings_default(CycBindings *b)
@@ -83,7 +85,8 @@ void cyc_bindings_default(CycBindings *b)
         }
     }
     /* Shortcuts avoid every default controller key and every key a dev build
-     * keeps for itself (F1-F6). F7/F8 open states and rewind, F9 the bug report. */
+     * keeps for itself (F1-F6). F7/F8 open states and rewind, F9 the bug report;
+     * the quick state has a chord only: a game's profile gives it keys. */
     b->shortcut[CYC_SC_DISK]         = (CycBinding){ SDL_SCANCODE_D, CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) };
     b->shortcut[CYC_SC_MENU]         = (CycBinding){ SDL_SCANCODE_ESCAPE, CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) };
     b->shortcut[CYC_SC_FAST_FORWARD] = (CycBinding){ SDL_SCANCODE_TAB, CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1) };
@@ -92,6 +95,8 @@ void cyc_bindings_default(CycBindings *b)
     b->shortcut[CYC_SC_STATE_MENU]   = (CycBinding){ SDL_SCANCODE_F7, CYC_PAD_COMBO((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_LEFTSTICK)) };
     b->shortcut[CYC_SC_REWIND]       = (CycBinding){ SDL_SCANCODE_F8, CYC_PAD_COMBO((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_RIGHTSTICK)) };
     b->shortcut[CYC_SC_BUG_REPORT]   = (CycBinding){ SDL_SCANCODE_F9, CYC_PAD_COMBO((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_Y)) };
+    b->shortcut[CYC_SC_QUICK_SAVE]   = (CycBinding){ 0, CYC_PAD_COMBO((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) };
+    b->shortcut[CYC_SC_QUICK_LOAD]   = (CycBinding){ 0, CYC_PAD_COMBO((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) };
 }
 
 /* ---- text forms ---- */
@@ -428,7 +433,7 @@ void cyc_input_eval(const CycBindings *b, const CycInputFrame *f, CycInputState 
             }
             if (on) out->game_buttons[p] |= 1u << i;
         }
-        if (b->stick_first && b->source[p] != 0 && pad >= 0) {
+        if (b->stick_first && !b->stick_off && b->source[p] != 0 && pad >= 0) {
             const int d = stick_direction(b, f, p, pad);
             if (d >= 0) out->game_buttons[p] |= 1u << (b->stick_first + d);
         }

@@ -566,12 +566,13 @@ static void stick_and_taps(const char *dir)
     static const CycInputProfile profile = {
         .id = "stick", .game_key = {[2] = "C", [5] = "1", [6] = "2", [13] = "9", [14] = "0"},
         .game_pad = {[13] = "leftstick", [14] = "rightstick"},
-        .shortcut_pad = {"none", "leftstick+rightstick"}, .stick_first = 5, .tap = 3u << 13
+        .shortcut_pad = {"none", "leftstick+rightstick"}, .shortcut_key = {[CYC_SC_QUICK_SAVE] = "F5", [CYC_SC_QUICK_LOAD] = "F6"},
+        .stick_first = 5, .tap = 3u << 13
     };
     enum { SL = 1u << SDL_CONTROLLER_BUTTON_LEFTSTICK, SR = 1u << SDL_CONTROLLER_BUTTON_RIGHTSTICK };
     static const int16_t at[8][2] = {{0, -32768}, {23000, -23000}, {32767, 0}, {23000, 23000}, {0, 32767}, {-23000, 23000}, {-32768, 0}, {-23000, -23000}};
     CycBindings b; cyc_bindings_default(&b); cyc_bindings_profile(&b, &profile);
-    CHECK(b.stick_first == 5);
+    CHECK(b.stick_first == 5 && b.shortcut[CYC_SC_QUICK_SAVE].key == SDL_SCANCODE_F5 && b.shortcut[CYC_SC_QUICK_LOAD].key == SDL_SCANCODE_F6);
     memset(keys, 0, sizeof keys);
     CycInputFrame f = frame(1);
     CycInputState s;
@@ -584,6 +585,9 @@ static void stick_and_taps(const char *dir)
     cyc_input_eval(&b, &f, &s); CHECK(!s.game_buttons[0]);
     f.pad_axes[0][SDL_CONTROLLER_AXIS_RIGHTY] = -32768;
     cyc_input_eval(&b, &f, &s); CHECK(s.game_buttons[0] == CYC_GAME_E(1));
+    b.stick_off = true;                                                         /* RightStick = 0 */
+    cyc_input_eval(&b, &f, &s); CHECK(!s.game_buttons[0]);
+    b.stick_off = false;
     b.game_button[0][2].pad = CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_RIGHTY, 0);      /* the player's own use of the stick */
     cyc_input_eval(&b, &f, &s); CHECK(s.game_buttons[0] == CYC_GAME_X);
     b.game_button[0][2].pad = 0;
@@ -603,16 +607,21 @@ static void stick_and_taps(const char *dir)
 
     char path[1024]; snprintf(path, sizeof path, "%s/older.ini", dir);
     FILE *file = fopen(path, "w"); CHECK(file != NULL);
-    fputs("[Keyboard.Player1]\na = 1\nx = 9\n[Gamepad.Player1]\nx = leftstick\n[Keyboard.Shortcuts]\nrewind = 0\n", file); fclose(file);
+    fputs("[Input]\nRightStick = 0\n[Keyboard.Player1]\na = 1\nb = F6\nx = 9\n[Gamepad.Player1]\nx = leftstick\n[Keyboard.Shortcuts]\nrewind = 0\n[Gamepad.Shortcuts]\nrewind = back+rightshoulder\n", file); fclose(file);
     CycSettings o; cyc_settings_default(&o); cyc_bindings_profile(&o.bind, &profile);
     CHECK(cyc_settings_load(&o, path, NULL, NULL));
     CHECK(o.bind.button[0][0].key == SDL_SCANCODE_1 && o.bind.game_button[0][2].key == SDL_SCANCODE_9);
     CHECK(!o.bind.game_button[0][5].key && o.bind.game_button[0][6].key == SDL_SCANCODE_2);
     CHECK(!o.bind.game_button[0][13].key && !o.bind.game_button[0][13].pad && !o.bind.game_button[0][14].key);
     CHECK(o.bind.game_button[0][14].pad == CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_RIGHTSTICK));
+    /* a shortcut the file does not know yet: not where the player has the key or the chord already */
+    CHECK(o.bind.shortcut[CYC_SC_QUICK_SAVE].key == SDL_SCANCODE_F5 && !o.bind.shortcut[CYC_SC_QUICK_SAVE].pad);
+    CHECK(!o.bind.shortcut[CYC_SC_QUICK_LOAD].key && o.bind.shortcut[CYC_SC_QUICK_LOAD].pad && o.bind.button[0][1].key == SDL_SCANCODE_F6);
+    CHECK(o.bind.stick_off);
     CHECK(cyc_settings_save(&o, path, NULL));
     CycSettings back; cyc_settings_default(&back); cyc_bindings_profile(&back.bind, &profile);
     CHECK(cyc_settings_load(&back, path, NULL, NULL));
+    CHECK(back.bind.stick_off && !memcmp(back.bind.shortcut, o.bind.shortcut, sizeof o.bind.shortcut));
     CHECK(!memcmp(back.bind.game_button, o.bind.game_button, sizeof o.bind.game_button));
     remove(path);
 }

@@ -141,8 +141,26 @@ typedef enum { SEC_NONE, SEC_DISPLAY, SEC_AUDIO, SEC_INPUT, SEC_LAUNCHER, SEC_FD
 
 /* A game action the file does not name yet (it is new in this version) has its default key and button only where the player
  * has not given them to something else. */
-static void unread_defaults(CycBindings *b, const uint32_t *read_key, const uint32_t *read_pad)
+static void unread_defaults(CycBindings *b, const uint32_t *read_key, const uint32_t *read_pad, const uint32_t read_sc[2])
 {
+    for (int i = 0; i < CYC_SC_COUNT; ++i) {               /* shortcuts too: they would take it from him */
+        CycBinding *g = &b->shortcut[i];
+        bool key = false, pad = false;
+        for (int q = 0; q < CYC_INPUT_PLAYERS; ++q) {
+            for (int k = 0; k < CYC_INPUT_BUTTONS; ++k) { key |= g->key == b->button[q][k].key; pad |= g->pad == b->button[q][k].pad; }
+            for (int k = 0; k < CYC_GAME_BUTTONS; ++k) {
+                key |= (read_key[q] >> k & 1) && g->key == b->game_button[q][k].key;
+                pad |= (read_pad[q] >> k & 1) && g->pad == b->game_button[q][k].pad;
+            }
+        }
+        for (int k = 0; k < CYC_SC_COUNT; ++k) {
+            if (k == i || (b->shortcut_off & (1u << k))) continue;
+            key |= (read_sc[0] >> k & 1) && g->key == b->shortcut[k].key;
+            pad |= (read_sc[1] >> k & 1) && g->pad == b->shortcut[k].pad;
+        }
+        if (key && !(read_sc[0] >> i & 1)) g->key = 0;
+        if (pad && !(read_sc[1] >> i & 1)) g->pad = 0;
+    }
     for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) for (int i = 0; i < CYC_GAME_BUTTONS; ++i) {
         CycBinding *g = &b->game_button[p][i];
         bool key = false, pad = false;
@@ -170,6 +188,7 @@ static void unread_defaults(CycBindings *b, const uint32_t *read_key, const uint
 bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSettingsGame *game)
 {
     uint32_t read_key[CYC_INPUT_PLAYERS] = {0}, read_pad[CYC_INPUT_PLAYERS] = {0};      /* the game actions the file names */
+    uint32_t read_sc[2] = {0};                                                          /* its shortcuts: keys, controller */
     FILE *f = fopen(path, "r");
     if (!f) return false;
     char line[1024];
@@ -266,6 +285,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
             break;
         case SEC_INPUT:
             if (eq_ci(key, "GameProfile")) snprintf(s->input_profile, sizeof s->input_profile, "%s", val);
+            if (eq_ci(key, "RightStick")) bad = !parse_int(val, &v) || (s->bind.stick_off = v == 0, 0);
             if (!strncmp(key, "Player", 6) && key[6] >= '1' && key[6] < '1' + CYC_INPUT_PLAYERS) {
                 int p = key[6] - '1';
                 const char *what = key + 7;
@@ -312,7 +332,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
                     if (eq_ci(key, cyc_game_button_key(i))) target = &s->bind.game_button[player][i];
             } else {
                 for (int i = 0; i < CYC_SC_COUNT; ++i)
-                    if (eq_ci(key, cyc_shortcut_key(i))) target = &s->bind.shortcut[i];
+                    if (eq_ci(key, cyc_shortcut_key(i))) { target = &s->bind.shortcut[i]; read_sc[sec == SEC_PADS] |= 1u << i; }
             }
             if (!target) break;
             if (player >= 0) for (int i = 0; i < CYC_GAME_BUTTONS; ++i)
@@ -326,7 +346,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
         if (bad && log) fprintf(log, "%s:%d: cannot read %s = %s (kept the default)\n", path, lineno, key, val);
     }
     fclose(f);
-    unread_defaults(&s->bind, read_key, read_pad);
+    unread_defaults(&s->bind, read_key, read_pad, read_sc);
     return true;
 }
 
@@ -351,6 +371,7 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
             s->audio_synthesis == 1 ? "band-limited" : "legacy");
     fprintf(f, "[Input]\n");
     if (s->input_profile[0]) fprintf(f, "GameProfile = %s\n", s->input_profile);
+    if (s->bind.stick_first) fprintf(f, "# 0: the right stick has no actions of the game's\nRightStick = %d\n", !s->bind.stick_off);
     for (int p = 0; p < CYC_INPUT_PLAYERS; ++p)
         fprintf(f, "Player%dSource = %d\nPlayer%dDevice = %s\nPlayer%dDeadzone = %d\n", p + 1, s->bind.source[p], p + 1,
                 s->bind.device[p], p + 1, s->bind.deadzone[p]);

@@ -176,6 +176,10 @@ typedef struct CycHostExtras {
      * wait. Only for a report the player chose to send. NULL: reports stay on
      * the player's disk. */
     int (*post_bug_report)(void *ctx, const char *zip, char *answer, size_t cap);
+    /* The name of the title's save state files, without folder or extension.
+     * NULL: the image's own name. States an earlier version saved under the
+     * image's name are renamed at the start. */
+    const char *state_name;
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

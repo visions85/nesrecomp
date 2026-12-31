@@ -53,6 +53,7 @@ typedef struct CycUiHost {
     const char *image;
     void (*mods_changed)(void);
     const char *state_path;               /* base slot path beside this game's saves */
+    const char *state_path_old;           /* the same under the name an earlier version used, or NULL */
     bool (*state_serialize)(uint8_t **out, size_t *len, char *err, size_t cap);
     bool (*state_restore)(const uint8_t *data, size_t len, char *err, size_t cap);
     bool (*states_available)(void);       /* false during an online session */

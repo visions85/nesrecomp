@@ -70,6 +70,8 @@ typedef enum {
     CYC_SC_STATE_MENU,
     CYC_SC_REWIND,
     CYC_SC_BUG_REPORT,      /* cyc_bug_report.h */
+    CYC_SC_QUICK_SAVE,      /* the save state slot of their own, without the menu */
+    CYC_SC_QUICK_LOAD,
     CYC_SC_COUNT
 } CycShortcut;
 
@@ -81,6 +83,7 @@ typedef struct CycInputProfile {
     const char *game_key[CYC_GAME_BUTTONS];
     const char *game_pad[CYC_GAME_BUTTONS];
     const char *shortcut_pad[CYC_SC_COUNT];
+    const char *shortcut_key[CYC_SC_COUNT];      /* NULL: the runtime's own */
     const char *touch_label[CYC_GAME_BUTTONS];   /* on-screen controls (cyc_touch.h): NULL has no button there */
     /* The right stick holds one of eight game buttons, by its direction: this one (an index) up, the next up-right, and on
      * clockwise. 0: none. A player who bound the right stick to anything keeps it for that. */
@@ -111,6 +114,7 @@ typedef struct {
     CycBinding game_button[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS];
     unsigned shortcut_off;                     /* bitmask to deactivate CycShortcuts the system cannot use */
     int stick_first;                           /* the profile's */
+    bool stick_off;                            /* the player wants no game buttons on the right stick */
 } CycBindings;
 
 void cyc_bindings_default(CycBindings *b);
@@ -121,7 +125,7 @@ const char *cyc_game_button_label(int button);
 /* Names: settings keys ("a", "disk") and player-facing labels. */
 const char *cyc_button_key(int button);        /* "a" "b" "select" "start" "up" "down" "left" "right" */
 const char *cyc_button_label(int button);      /* "A" ... "Right" */
-const char *cyc_shortcut_key(int shortcut);    /* "disk" "menu" "fast_forward" "screenshot" "fullscreen" "state_menu" "rewind" */
+const char *cyc_shortcut_key(int shortcut);    /* "disk" "menu" "fast_forward" "screenshot" "fullscreen" "state_menu" "rewind" .. */
 const char *cyc_shortcut_label(int shortcut);  /* "Disk (swap side)" ... */
 
 /* Text forms (config.ini): false when the text names nothing SDL knows. */

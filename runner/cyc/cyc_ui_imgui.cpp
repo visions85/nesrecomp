@@ -85,10 +85,12 @@ extern "C" void cyc_ui_process_event(const SDL_Event *ev)
 {
     if (!s_ready) return;
     ImGui::SetCurrentContext(s_ctx);
-    /* The renderer turned the place into the picture's pixels. ImGui asks for
-     * the mouse's own place, but cannot for a finger's. */
+    /* The renderer turned the place into the picture's pixels (its logical
+     * size). ImGui asks for the mouse's own place itself, but only while no
+     * button is down: a hand that moved a little during a click put the
+     * pointer somewhere else in the menu, and the click was lost. */
     SDL_Event raw;
-    if (ev->type == SDL_MOUSEMOTION && ev->motion.which == SDL_TOUCH_MOUSEID) {
+    if (ev->type == SDL_MOUSEMOTION) {
         raw = *ev;
         SDL_GetMouseState(&raw.motion.x, &raw.motion.y);
         ev = &raw;

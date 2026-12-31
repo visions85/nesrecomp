@@ -249,6 +249,11 @@ bool cyc_mod_input_capture(int player, int action);
 int  cyc_mod_input_capture_poll(void);
 void cyc_mod_input_capture_cancel(void);
 bool cyc_mod_input_reset(int player);
+/* A shortcut's key and controller binding (CycShortcut), as cyc_mod_input_binding. */
+bool cyc_mod_input_shortcut(int shortcut, int *key, int *pad);
+/* The game buttons on the right stick (CycInputProfile stick_first): on 1 / 0
+ * sets and saves it, -1 asks. Returns what holds now, -1 without a window. */
+int  cyc_mod_input_stick(int on);
 typedef struct {
     int  (*family)(void);
     bool (*binding)(int player, int action, int *key, int *pad);
@@ -257,6 +262,8 @@ typedef struct {
     int  (*capture_poll)(void);
     void (*capture_cancel)(void);
     bool (*reset)(int player);
+    bool (*shortcut)(int shortcut, int *key, int *pad);
+    int  (*stick)(int on);
 } CycModInputHost;
 void cyc_mod_set_input_host(const CycModInputHost *host);
 /* CPU writes to $2006 (completed address) and $2007 (address/value before the
