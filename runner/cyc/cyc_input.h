@@ -49,8 +49,8 @@ extern "C" {
 /* Optional host-only game actions beside the NES pad: L and R, plus an
  * opt-in X, Y and Z (GAME_BUTTONS 3-5 in nesrecomp_add_cycle_game) and E1 to
  * E10 (6-15). They reach nes_input_game_buttons() offline, in replays and input
- * routes; online input carries only L and R (10-bit rows), so the others read 0
- * in a netplay room. */
+ * routes; online input carries only L, R and X (11-bit rows; L and R where a
+ * peer seats several local players), so the others read 0 in a netplay room. */
 #ifndef CYC_GAME_BUTTONS
 #define CYC_GAME_BUTTONS 2
 #endif

@@ -73,7 +73,7 @@ static int test_input_load(void) {
         if(line[0]=='#'||line[0]=='\n'||line[0]=='\r')continue;
         unsigned tick,pad[3]={0},game[3]={0};char tail;
         int fields=sscanf(line,"%u %x %x %x %x %x %x %c",&tick,&pad[0],&game[0],&pad[1],&game[1],&pad[2],&game[2],&tail);
-        if((fields!=3&&fields!=5&&fields!=7)||pad[0]>255||game[0]>3||pad[1]>255||game[1]>3||pad[2]>255||game[2]>3||s_test_count==4096||
+        if((fields!=3&&fields!=5&&fields!=7)||pad[0]>255||game[0]>NES_NETPLAY_GAME_MASK||pad[1]>255||game[1]>NES_NETPLAY_GAME_MASK||pad[2]>255||game[2]>NES_NETPLAY_GAME_MASK||s_test_count==4096||
            (s_test_count&&tick<=s_test_input[s_test_count-1].tick)){ok=0;break;}
         s_test_input[s_test_count].tick=tick;
         for(int i=0;i<3;i++)s_test_input[s_test_count].input[i]=nes_netplay_input((uint8_t)pad[i],game[i]);
@@ -86,7 +86,8 @@ static uint32_t test_input_at(uint32_t tick,uint32_t physical,int bundled) {
     unsigned lo=0,hi=s_test_count;while(lo<hi){unsigned mid=(lo+hi)/2;if(s_test_input[mid].tick<=tick)lo=mid+1;else hi=mid;}
     if(!lo)return 0;
     uint32_t value=s_test_input[lo-1].input[0];
-    if(bundled)for(unsigned i=1;i<3;i++)value|=(uint32_t)s_test_input[lo-1].input[i]<<(10*i);
+    if(bundled)value&=NES_NETPLAY_PACKED_MASK;
+    if(bundled)for(unsigned i=1;i<3;i++)value|=(uint32_t)(s_test_input[lo-1].input[i]&NES_NETPLAY_PACKED_MASK)<<(10*i);
     return value;
 }
 static NetplayState g_np;
@@ -111,7 +112,7 @@ static const char *core_contract(void) {
     return nes_netplay_cycle_contract(cyc_ppu_implementation());
 }
 static unsigned input_version(void){return s_bundled?3:2;}
-static int contract_get(char *out,int cap){return snprintf(out,cap,"%u:03ff:%s",input_version(),core_contract());}
+static int contract_get(char *out,int cap){return snprintf(out,cap,"%u:%04x:%s",input_version(),s_bundled?NES_NETPLAY_PACKED_MASK:NES_NETPLAY_INPUT_MASK,core_contract());}
 static int contract_apply(const char *v){char mine[64];contract_get(mine,sizeof mine);return !strcmp(v,mine);}
 static int seats_get(char *out,int cap){
     if(!s_bundled)return snprintf(out,cap,"single");
@@ -805,7 +806,7 @@ void nes_netplay_stage_local(NesNetplayInput pad)
 }
 void nes_netplay_stage_local_players(const NesNetplayInput inputs[3]) {
     uint32_t word=0;
-    for(int i=0;i<g_np.local_players;i++)word|=(uint32_t)(inputs[i]&NES_NETPLAY_INPUT_MASK)<<(10*i);
+    for(int i=0;i<g_np.local_players;i++)word|=(uint32_t)(inputs[i]&NES_NETPLAY_PACKED_MASK)<<(10*i);
     g_np.staged=word;
 }
 

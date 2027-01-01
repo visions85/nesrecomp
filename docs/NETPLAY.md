@@ -35,7 +35,8 @@ A trusted title can opt into input v3 with
 `nes_netplay_enable_local_seats(1)`. Each physical peer contributes one
 32-bit digital row containing up to three local humans (10 bits each: NES
 pad plus L/R). No analog filtering applies to this codec. Other titles keep
-the input v2 single-human row and its existing mapping.
+the input v2 single-human row and its existing mapping, which has room for a
+third game button: NES pad plus L/R/X (`NES_NETPLAY_GAME_MASK`).
 
 `NESCAP3` declares each peer's local count once. Before frame zero the host
 seals those counts in the `seats` session key, assigns consecutive logical

@@ -3,6 +3,7 @@
  * No native stack is saved:
  * cyc_run_frame returns, so loading at the next admit is the continuation. */
 #include "nes_rb_state.h"
+#include "../src/netplay/nes_netplay.h"
 #include "logical_input.h"
 #include "cyc_state.h"
 #include "cyc_session.h"
@@ -83,7 +84,7 @@ const uint8_t *nes_rb_state_image(size_t *len) {
         uint8_t *grown=(uint8_t *)realloc(raw,n+TRAILER);
         if(!grown){free(raw);if(len)*len=0;return NULL;}
         memcpy(grown+n,"CYCRBIN2",8);memcpy(grown+n+8,g_logical_input,4);
-        for(int i=0;i<4;i++)grown[n+12+i]=(uint8_t)(g_game_input[i]&3u);
+        for(int i=0;i<4;i++)grown[n+12+i]=(uint8_t)(g_game_input[i]&NES_NETPLAY_GAME_MASK);
         free(s_image);s_image=grown;s_len=n+TRAILER;s_valid=1;
         measured(0,begin);nes_rb_digest_image(s_image,s_len,&s_digest);
     }
@@ -100,7 +101,7 @@ int nes_rb_state_load(const uint8_t *buf,size_t len) {
         fprintf(stderr,"[cycle rollback] load: %s\n",err);return 0;
     }
     memcpy(g_logical_input,buf+len-8,4);
-    for(int i=0;i<4;i++)g_game_input[i]=buf[len-4+i]&3u;
+    for(int i=0;i<4;i++)g_game_input[i]=buf[len-4+i]&NES_NETPLAY_GAME_MASK;
     cyc_session_state_loaded();
     nes_rb_state_invalidate();measured(1,begin);return 1;
 }

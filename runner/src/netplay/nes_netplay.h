@@ -16,12 +16,12 @@
  *     ... rows arrive through the publish hook, applied right before the NMI
  *     ... a == NES_NETPLAY_ADMIT_REPLAY: run the tick, present nothing
  *
- * Input v2: 2 bytes per seat (NES pad, then L/R bits; active high, 0 = neutral), up to
+ * Input v2: 2 bytes per seat (NES pad, then L/R/X bits; active high, 0 = neutral), up to
  * NES_NETPLAY_MAX_SLOTS seats. Seat i's NES byte reaches seat i+1 of
- * nes_input_seat(), and L/R reaches nes_input_game_buttons(): seats 0/1 are the two controller ports, seats 2/3 the
+ * nes_input_seat(), and L/R/X reaches nes_input_game_buttons(): seats 0/1 are the two controller ports, seats 2/3 the
  * logical seats a multi-player mod reads (g_logical_input). While a session is
  * active the published rows are the ONLY source of any seat's input.
- * Opt-in input v3 packs up to three 10-bit local humans in each peer's
+ * Opt-in input v3 packs up to three 10-bit local humans (no X) in each peer's
  * 32-bit digital row. Bootstrap seals peer counts before starting rollback;
  * publication flattens those rows into the same four logical guest inputs.
  */
@@ -33,10 +33,12 @@ extern "C" {
 
 #define NES_NETPLAY_INPUT_VERSION 2
 #define NES_NETPLAY_PAD_BYTES 2
-#define NES_NETPLAY_INPUT_MASK 0x03FFu
+#define NES_NETPLAY_GAME_MASK 7u              /* L, R, X (CYC_GAME_L to CYC_GAME_X) */
+#define NES_NETPLAY_INPUT_MASK 0x07FFu
+#define NES_NETPLAY_PACKED_MASK 0x03FFu       /* one human of an input v3 row: three of them in 32 bits */
 typedef uint16_t NesNetplayInput;
 static inline NesNetplayInput nes_netplay_input(uint8_t pad,uint32_t game) {
-    return (NesNetplayInput)(pad|((game&3u)<<8));
+    return (NesNetplayInput)(pad|((game&NES_NETPLAY_GAME_MASK)<<8));
 }
 #define NES_NETPLAY_MAX_SLOTS 4
 

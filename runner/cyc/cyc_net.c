@@ -136,7 +136,7 @@ int cyc_net_admit_players(const uint8_t pads[4],const uint32_t game[4],bool mute
 int cyc_net_admit(uint8_t local) {return cyc_net_admit_game(local,0);}
 void cyc_net_input(uint8_t buttons[2]) {
     uint8_t pads[4];uint32_t game[4];
-    for(int i=0;i<4;i++){pads[i]=(uint8_t)s_rows[i];game[i]=(s_rows[i]>>8)&3u;}
+    for(int i=0;i<4;i++){pads[i]=(uint8_t)s_rows[i];game[i]=(s_rows[i]>>8)&NES_NETPLAY_GAME_MASK;}
     cyc_session_game_input(game,4);
     cyc_session_logical_input(pads,4);buttons[0]=pads[0];buttons[1]=pads[1];cyc_session_input(buttons);
     cyc_set_controller(0,buttons[0]);cyc_set_controller(1,buttons[1]);

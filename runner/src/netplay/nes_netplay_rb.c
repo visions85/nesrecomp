@@ -37,7 +37,7 @@ void nes_rb_log_bridge(void);   /* main_runner.c */
  * invent neutral is 0xFFFF (PSX, active low); 8-bit rows can never be 0xFFFF,
  * so that sentinel from an older peer maps to neutral. */
 #define RB_PSX_NEUTRAL 0xFFFFu
-#define RB_BUTTON_MASK 0x03FFu
+#define RB_BUTTON_MASK NES_NETPLAY_INPUT_MASK
 /* Validation injector (FORCE_MISPREDICT) flips A|START: the title screen
  * reads START and gameplay reads A, so an injected mispredict always reaches
  * the guest. The driver's historical 0x0040 is B here, which the SMB title
@@ -181,7 +181,7 @@ static void rb_host_publish(void *ctx, uint32_t tick, const RNetRbFrame *rows,
         if(nes_netplay_bundled_inputs())word|=(uint32_t)(uint8_t)rows[i].stick_x<<16|(uint32_t)(uint8_t)rows[i].stick_y<<24;
         int count=nes_netplay_peer_player_count(i);
         for(int local=0;local<count&&logical<RB_MAX_SLOTS;local++,logical++)
-            g_rb.resolved[logical]=(uint16_t)((word>>(10*local))&RB_BUTTON_MASK);
+            g_rb.resolved[logical]=(uint16_t)((word>>(10*local))&(nes_netplay_bundled_inputs()?NES_NETPLAY_PACKED_MASK:RB_BUTTON_MASK));
     }
     g_rb.last_admit_tick = tick;
     if (getenv("NES_RB_DEBUG_ROWS"))
