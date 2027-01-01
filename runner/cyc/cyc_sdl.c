@@ -2654,6 +2654,8 @@ int cyc_sdl_main(const char *title_in, int scale)
         if (back_pressed) st.shortcut[CYC_SC_MENU] = true;
         if (s_extras && s_extras->input_profile && s_extras->input_profile->tap)
             cyc_input_taps(&s_taps, &s_set.bind, s_extras->input_profile->tap, &in, &st);
+        if (s_extras && s_extras->input_profile && s_extras->input_profile->tap_pad)
+            cyc_input_tap_pad(&s_taps, &s_set.bind, s_extras->input_profile->tap_pad, &in, &st);
         capture_step(&in, &st);   /* the game's button config listening (cyc_mod_input_capture) */
         bool edge[CYC_SC_COUNT];
         for (int i = 0; i < CYC_SC_COUNT; ++i) {

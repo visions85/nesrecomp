@@ -90,6 +90,8 @@ typedef struct CycInputProfile {
     int stick_first;
     /* Game buttons (a mask) whose controller button is also part of a shortcut's chord (cyc_input_taps). */
     uint32_t tap;
+    /* The same for the NES pad's own buttons (bits as in CycInputState.buttons): cyc_input_tap_pad. */
+    uint8_t tap_pad;
 } CycInputProfile;
 
 /* recomp-ui's portable controller-binding encoding (recomp_launcher.h). */
@@ -184,8 +186,16 @@ void cyc_input_eval(const CycBindings *b, const CycInputFrame *f, CycInputState 
  * the Menu): which of the two is meant shows only when it is let go. Such a button is held for a moment then, and not at all
  * when a chord took it meanwhile. A key acts at once, as every other button. Call after cyc_input_eval, once per loop. */
 #define CYC_INPUT_TAP_FRAMES 3
-typedef struct { uint32_t held[CYC_INPUT_PLAYERS], taken[CYC_INPUT_PLAYERS]; uint8_t left[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS]; } CycInputTaps;
+typedef struct {
+    uint32_t held[CYC_INPUT_PLAYERS], taken[CYC_INPUT_PLAYERS];
+    uint8_t left[CYC_INPUT_PLAYERS][CYC_GAME_BUTTONS];
+    uint8_t pad_frames[CYC_INPUT_PLAYERS][CYC_INPUT_BUTTONS], pad_left[CYC_INPUT_PLAYERS][CYC_INPUT_BUTTONS], pad_taken[CYC_INPUT_PLAYERS];
+} CycInputTaps;
 void cyc_input_taps(CycInputTaps *t, const CycBindings *b, uint32_t mask, const CycInputFrame *f, CycInputState *st);
+/* The NES pad's buttons (Select, when Back + another button is a shortcut), for a game where holding one means something too:
+ * held longer than this many loops without a chord it is down, and stays so until it is let go. */
+#define CYC_INPUT_HOLD_FRAMES 20
+void cyc_input_tap_pad(CycInputTaps *t, const CycBindings *b, uint8_t mask, const CycInputFrame *f, CycInputState *st);
 
 #ifdef __cplusplus
 }

@@ -464,14 +464,20 @@ void cyc_input_eval(const CycBindings *b, const CycInputFrame *f, CycInputState 
     }
 }
 
+/* the controller buttons that are part of a shortcut's chord */
+static uint32_t chord_buttons(const CycBindings *b)
+{
+    uint32_t chord = 0;
+    for (int s = 0; s < CYC_SC_COUNT; ++s)
+        if (!(b->shortcut_off & (1u << s)) && CYC_PAD_IS_COMBO(b->shortcut[s].pad)) chord |= (uint32_t)(b->shortcut[s].pad - 1000);
+    return chord;
+}
 void cyc_input_taps(CycInputTaps *t, const CycBindings *b, uint32_t mask, const CycInputFrame *f, CycInputState *st)
 {
+    const uint32_t chord = chord_buttons(b);
     for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) for (int i = 0; i < CYC_GAME_BUTTONS; ++i) {
         const uint32_t bit = 1u << i;
         const int pad = st->player_pad[p], v = b->game_button[p][i].pad;
-        uint32_t chord = 0;
-        for (int s = 0; s < CYC_SC_COUNT; ++s)
-            if (!(b->shortcut_off & (1u << s)) && CYC_PAD_IS_COMBO(b->shortcut[s].pad)) chord |= (uint32_t)(b->shortcut[s].pad - 1000);
         if (!(mask & bit) || pad < 0 || !CYC_PAD_IS_BUTTON(v) || v > 32 || !(chord & 1u << (v - 1))) {
             t->held[p] &= ~bit; t->taken[p] &= ~bit; t->left[p][i] = 0;
             continue;
@@ -487,5 +493,32 @@ void cyc_input_taps(CycInputTaps *t, const CycBindings *b, uint32_t mask, const 
             if (!(t->taken[p] & bit)) t->left[p][i] = CYC_INPUT_TAP_FRAMES;
         }
         if (t->left[p][i]) { --t->left[p][i]; st->game_buttons[p] |= bit; }
+    }
+}
+
+void cyc_input_tap_pad(CycInputTaps *t, const CycBindings *b, uint8_t mask, const CycInputFrame *f, CycInputState *st)
+{
+    const uint32_t chord = chord_buttons(b);
+    for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) for (int i = 0; i < CYC_INPUT_BUTTONS; ++i) {
+        const uint8_t bit = (uint8_t)(0x80 >> i);
+        const int pad = st->player_pad[p], v = b->button[p][i].pad;
+        uint8_t *frames = &t->pad_frames[p][i], *left = &t->pad_left[p][i];
+        const bool on = (st->buttons[p] & bit) != 0;
+        if (!(mask & bit) || pad < 0 || !CYC_PAD_IS_BUTTON(v) || v > 32 || !(chord & 1u << (v - 1)) ||
+            (on && b->source[p] == 1 && key_down(f, b->button[p][i].key))) {      /* (a key acts at once) */
+            t->pad_taken[p] &= (uint8_t)~bit; *frames = *left = 0;
+            continue;
+        }
+        if (b->source[p] != 0 && (f->pad_buttons[pad] & 1u << (v - 1)) != 0) {
+            if (!*frames) t->pad_taken[p] &= (uint8_t)~bit;
+            if (*frames <= CYC_INPUT_HOLD_FRAMES) ++*frames;
+            if (!on) t->pad_taken[p] |= bit;                                 /* (a shortcut has it: cyc_input_eval) */
+            if (*frames <= CYC_INPUT_HOLD_FRAMES || (t->pad_taken[p] & bit)) st->buttons[p] &= (uint8_t)~bit;
+            *left = 0;
+        } else if (*frames) {
+            if (*frames <= CYC_INPUT_HOLD_FRAMES && !(t->pad_taken[p] & bit)) *left = CYC_INPUT_TAP_FRAMES;
+            *frames = 0;
+        }
+        if (*left) { --*left; st->buttons[p] |= bit; }
     }
 }

@@ -630,6 +630,22 @@ static void stick_and_taps(const char *dir)
     STEP(0, CYC_GAME_E(9)); STEP(0, CYC_GAME_E(9)); STEP(0, CYC_GAME_E(9)); STEP(0, 0);
     keys[SDL_SCANCODE_0] = 1; STEP(0, CYC_GAME_E(10)); keys[SDL_SCANCODE_0] = 0; STEP(0, 0);   /* a key: at once */
 #undef STEP
+    /* Select on Back, which starts chords: a short press counts when it is let go, a long one while it lasts, a chord's never */
+    enum { SB = 1u << SDL_CONTROLLER_BUTTON_BACK, SS = 1u << SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SA = 1u << SDL_CONTROLLER_BUTTON_A };
+    b.shortcut[CYC_SC_QUICK_SAVE].pad = CYC_PAD_COMBO(SB | SS);
+    memset(&t, 0, sizeof t);
+#define STEP(buttons_, want) do { f.pad_buttons[0] = (buttons_); cyc_input_eval(&b, &f, &s); cyc_input_tap_pad(&t, &b, 0x20, &f, &s); CHECK(s.buttons[0] == (want)); } while (0)
+    STEP(SB, 0); STEP(SB, 0);
+    for (int i = 0; i < CYC_INPUT_TAP_FRAMES; ++i) STEP(0, 0x20);
+    STEP(0, 0);
+    for (int i = 0; i < CYC_INPUT_HOLD_FRAMES; ++i) STEP(SB, 0);
+    STEP(SB, 0x20); STEP(SB, 0x20); STEP(SB | SA, 0xA0); STEP(0, 0); STEP(0, 0);
+    STEP(SB, 0); STEP(SB | SS, 0); CHECK(s.shortcut[CYC_SC_QUICK_SAVE]);
+    for (int i = 0; i < 2 * CYC_INPUT_HOLD_FRAMES; ++i) STEP(SB, 0);           /* the rest of the chord is none of the game's */
+    STEP(0, 0); STEP(0, 0);
+    STEP(SA, 0x80); STEP(0, 0);                                                 /* the others are as they were */
+    keys[b.button[0][2].key] = 1; STEP(0, 0x20); STEP(SB, 0x20); keys[b.button[0][2].key] = 0; STEP(0, 0);   /* a key: at once */
+#undef STEP
 
     char path[1024]; snprintf(path, sizeof path, "%s/older.ini", dir);
     FILE *file = fopen(path, "w"); CHECK(file != NULL);
