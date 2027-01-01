@@ -50,6 +50,7 @@ typedef struct CycSettings {
     int  skip_launcher;     /* bool */
     bool bug_send;                                      /* a bug report goes to the title's maker too (cyc_bug_upload.h) */
     int  bug_checkpoints;                               /* save states a bug report holds (cyc_bug_report.h) */
+    char bug_github[40];                                /* the player's name on GitHub for bug reports, if given; "" none */
     int  rewind_enabled, rewind_depth, rewind_interval; /* local desktop history */
     char netplay_player_name[64]; /* [Netplay] PlayerName */
     int  view_mode;         /* RECOMP_RUNTIME_UI_VIEW_* of a game that has view modes; 0 native */
@@ -83,6 +84,9 @@ void cyc_settings_profile(CycSettings *s, const CycInputProfile *profile);
 bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSettingsGame *game);
 /* Written whole to a temporary file, then moved over `path`. */
 bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettingsGame *game);
+/* A GitHub username out of what was typed or pasted: "@name" and the address of
+ * the player's page will do. "" when there is none in it. */
+void cyc_settings_github_name(const char *typed, char *out, size_t n);
 /* <exe dir>/config.ini */
 const char *cyc_settings_default_path(void);
 

@@ -92,7 +92,8 @@ std::string clean(const std::string &name, std::string data, const std::string &
     }
     if (!ends_with(name, ".txt") && !ends_with(name, ".ini") && !ends_with(name, ".toml")) return data;
     data = without_name(data, home);
-    return ends_with(name, ".ini") ? without_line(data, "PlayerName") : data;
+    // the name on GitHub is in report.txt, as the player gave it for this report; the settings may still hold an older one
+    return ends_with(name, ".ini") ? without_line(without_line(data, "PlayerName"), "BugReportGitHub") : data;
 }
 
 struct Entry { std::string name, packed; uint32_t crc = 0, size = 0; };

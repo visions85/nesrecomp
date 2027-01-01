@@ -18,7 +18,8 @@
  * name: in texts and in the recordings' headers the home folder is "~", the
  * account's name in any other path is "user", and the name for online play is
  * left out. The newest save states that fit go with it. What the player typed,
- * and a name the picture shows, go as they are.
+ * their GitHub username if they gave it, and a name the picture shows, go as
+ * they are.
  */
 #pragma once
 #include <stdbool.h>

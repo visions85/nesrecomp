@@ -1456,7 +1456,7 @@ static void tcp_bug_report(int id, const char *line)
     cyc_tcp_long(line, "states", &states);
     int w, h;
     const uint32_t *pic = picture(&w, &h);
-    if (!cyc_bug_capture(pic, w, h, err, sizeof(err)) || !cyc_bug_send(text, (int)states, out, sizeof(out), err, sizeof(err))) {
+    if (!cyc_bug_capture(pic, w, h, err, sizeof(err)) || !cyc_bug_send(text, s_set.bug_github, (int)states, out, sizeof(out), err, sizeof(err))) {
         cyc_bug_discard();
         cyc_tcp_err(id, err);
         return;
@@ -2671,9 +2671,9 @@ int cyc_sdl_main(const char *title_in, int scale)
         {
             char folder[1300];
             const int r = cyc_bug_ui_result(folder, sizeof(folder));
+            if (r) save_settings();      /* the player's name and choices, when cancelled too */
             if (r == 1) {
                 const bool send = s_set.bug_send && cyc_bug_upload_available();
-                save_settings();
                 note(send ? "SENDING THE BUG REPORT" : "BUG REPORT SAVED", bug_folder_name(folder));
                 if (send) cyc_bug_upload_send(folder);
             }
@@ -2689,7 +2689,7 @@ int cyc_sdl_main(const char *title_in, int scale)
             const uint32_t *pic = picture(&pw, &ph);
             if (cyc_bug_capture(pic, pw, ph, why, sizeof(why))) {
                 cyc_ui_close_all();
-                cyc_bug_ui_open(&s_set.bug_checkpoints, cyc_bug_upload_available() ? &s_set.bug_send : NULL, !states_available());
+                cyc_bug_ui_open(&s_set.bug_checkpoints, cyc_bug_upload_available() ? &s_set.bug_send : NULL, s_set.bug_github, !states_available());
                 bug_open = true;
                 printf("[cyc ui] f=%ld bug report open\n", s_frames_done);
                 fflush(stdout);

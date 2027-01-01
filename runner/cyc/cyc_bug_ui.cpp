@@ -1,5 +1,6 @@
 // cyc_bug_ui.cpp - the bug report's text box, over the frozen game (cyc_bug_report.h).
 #include "cyc_bug_report.h"
+#include "cyc_settings.h"
 #include "cyc_state_ui.h"
 #include "imgui.h"
 #include <SDL.h>
@@ -12,10 +13,18 @@ bool is_open, wanted, focus, at_end, online_match;
 int result, openings;
 int *states;
 bool *to_send;                   // null: this title has nowhere to send it
+char *github;                    // the player's name there, 40 bytes; null with to_send
 char text[8192];                 // kept when cancelled: reopening goes on with it
+char who[128];                   // the name as it is typed: an address fits too
 std::string folder, message;
 
+void take_name() {
+    if (!github) return;
+    cyc_settings_github_name(who, github, 40);
+    std::snprintf(who, sizeof(who), "%s", github);
+}
 void finish(int how) {
+    take_name();                 // remembered either way
     is_open = false;
     result = how;
     message.clear();
@@ -26,7 +35,8 @@ void finish(int how) {
 bool sending() { return to_send && *to_send; }
 void send() {
     char out[1300] = "", err[1400] = "";
-    if (cyc_bug_send(text, *states, out, sizeof(out), err, sizeof(err))) {
+    take_name();
+    if (cyc_bug_send(text, github, *states, out, sizeof(out), err, sizeof(err))) {
         folder = out;
         text[0] = 0;
         finish(1);
@@ -44,9 +54,11 @@ void cancel() { cyc_bug_discard(); finish(2); }
 extern "C" void cyc_bug_ui_request(void) { wanted = true; }
 extern "C" bool cyc_bug_ui_take_request(void) { bool w = wanted; wanted = false; return w; }
 extern "C" bool cyc_bug_ui_is_open(void) { return is_open; }
-extern "C" void cyc_bug_ui_open(int *count, bool *send_too, bool online) {
+extern "C" void cyc_bug_ui_open(int *count, bool *send_too, char *name, bool online) {
     states = count;
     to_send = send_too;
+    github = send_too ? name : nullptr;
+    std::snprintf(who, sizeof(who), "%s", github ? github : "");
     online_match = online;
     is_open = focus = at_end = true;
     result = 0;
@@ -103,11 +115,17 @@ extern "C" void cyc_bug_ui_render(void) {
     ImGui::TextWrapped(online_match ? "What went wrong? The match goes on behind this box."
                                     : "The game is frozen. What went wrong?");
     const float row = ImGui::GetFrameHeightWithSpacing();
-    const float below = row * (to_send ? 4.4f : 3.4f) + ImGui::GetTextLineHeightWithSpacing() * ((to_send ? 4.f : 2.f) + (message.empty() ? 0.f : 2.f));
+    const float below = row * (to_send ? 5.4f : 3.4f) + ImGui::GetTextLineHeightWithSpacing() * ((to_send ? 5.f : 2.f) + (message.empty() ? 0.f : 2.f));
     if (focus) { ImGui::SetKeyboardFocusHere(); focus = false; }
     ImGui::PushID(openings);         // a new widget each time: ImGui keeps an active one's old text
     ImGui::InputTextMultiline("##text", text, sizeof(text), ImVec2(-1, std::max(row * 2, ImGui::GetContentRegionAvail().y - below)),
                               ImGuiInputTextFlags_CallbackAlways, to_end, &at_end);
+    if (github) {
+        ImGui::SetNextItemWidth(size.x * .4f);
+        ImGui::InputTextWithHint("GitHub username", "optional", who, sizeof(who), ImGuiInputTextFlags_CharsNoBlank);
+        if (ImGui::IsItemDeactivated()) take_name();             // shows what goes with the report
+        ImGui::TextWrapped("So the developer can find your issue there. It is remembered.");
+    }
     ImGui::PopID();
     const int have = std::min(cyc_bug_states_available(), *states);
     ImGui::SetNextItemWidth(size.x * .4f);
@@ -115,8 +133,9 @@ extern "C" void cyc_bug_ui_render(void) {
     ImGui::TextWrapped("The last %d save state%s (ten seconds apart) and the picture go with it.", have, have == 1 ? "" : "s");
     if (to_send) {
         ImGui::Checkbox("Send it to the developer", to_send);
-        ImGui::TextWrapped(*to_send ? "Your text, the picture, the save states and your settings go there over the internet. A copy stays in the folder bug-reports."
-                                    : "Nothing is sent. The report stays in the folder bug-reports.");
+        if (*to_send) ImGui::TextWrapped("Your text, %sthe picture, the save states and your settings go there over the internet. "
+                                         "A copy stays in the folder bug-reports.", who[0] ? "your GitHub username, " : "");
+        else ImGui::TextWrapped("Nothing is sent. The report stays in the folder bug-reports.");
     }
     if (ImGui::Button(sending() ? "Send report" : "Save report", ImVec2(190 * scale, 36 * scale))) send();
     ImGui::SameLine();

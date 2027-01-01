@@ -226,7 +226,7 @@ static void program_lines(FILE *f)
 #endif
 }
 
-bool cyc_bug_send(const char *text, int states, char *out, size_t out_len, char *err, size_t err_len)
+bool cyc_bug_send(const char *text, const char *github, int states, char *out, size_t out_len, char *err, size_t err_len)
 {
     if (!B.captured) { snprintf(err, err_len, "nothing was captured"); return false; }
     if (states < 1) states = 1;
@@ -283,7 +283,9 @@ bool cyc_bug_send(const char *text, int states, char *out, size_t out_len, char 
         char when[40] = "";
         if (tm) strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", tm);
         fprintf(f, "%s\n\n----\n", text && *text ? text : "(no text)");
-        fprintf(f, "Game: %s\nTime: %s\nFrame: %u\n", B.title, when, (unsigned)B.frame);
+        fprintf(f, "Game: %s\n", B.title);          /* first: the other side knows a report by it */
+        if (github && *github) fprintf(f, "GitHub: %s\n", github);
+        fprintf(f, "Time: %s\nFrame: %u\n", when, (unsigned)B.frame);
         const CycHostExtras *x = cyc_session_extras();
         if (x && x->report_info) x->report_info(x->ctx, f);
         program_lines(f);

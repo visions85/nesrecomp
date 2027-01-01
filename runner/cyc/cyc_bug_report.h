@@ -8,7 +8,8 @@
  *
  *   bug-reports/YYYYMMDD-HHMMSS/        beside the executable (or the per-user folder;
  *                                       NESRECOMP_BUG_REPORT_DIR names another)
- *     report.txt                        the text, then what the program knows
+ *     report.txt                        the text, then the player's GitHub username if
+ *                                       they gave one, and what the program knows
  *     screenshot.png                    the picture on screen
  *     now.cycstate                      the machine as it was frozen
  *     replays/*.cycreplay[.state ...]   the last N segments of the always-on
@@ -50,8 +51,9 @@ bool cyc_bug_captured(void);
 /* How many save states a report could hold now. */
 int  cyc_bug_states_available(void);
 /* Write the captured report with at most `states` save states; the folder goes
- * into out. False: err, and the capture is kept for another try. */
-bool cyc_bug_send(const char *text, int states, char *out, size_t out_len, char *err, size_t err_len);
+ * into out. `github`: the player's name there, NULL or "" for none. False: err,
+ * and the capture is kept for another try. */
+bool cyc_bug_send(const char *text, const char *github, int states, char *out, size_t out_len, char *err, size_t err_len);
 void cyc_bug_discard(void);
 /* Where the reports are. Without `make`, false when there is no such folder yet. */
 bool cyc_bug_folder(bool make, char *out, size_t n);
@@ -60,8 +62,8 @@ bool cyc_bug_folder(bool make, char *out, size_t n);
 /* The menu's row: the window captures and opens at its next loop. */
 void cyc_bug_ui_request(void);
 bool cyc_bug_ui_take_request(void);
-/* *states and *send: the player's choices, kept. send NULL: there is nowhere to send it. */
-void cyc_bug_ui_open(int *states, bool *send, bool online);
+/* *states, *send and github[40]: the player's choices, kept. send NULL: there is nowhere to send it, and no name is asked for. */
+void cyc_bug_ui_open(int *states, bool *send, char *github, bool online);
 bool cyc_bug_ui_is_open(void);
 void cyc_bug_ui_event(const void *sdl_event);
 bool cyc_bug_ui_type(const char *utf8);             /* TCP: as typed; false when closed */

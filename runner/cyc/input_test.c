@@ -364,6 +364,24 @@ static void game_load(void *ctx, const char *key, const char *value)
 }
 static void game_save(void *ctx, FILE *f) { fprintf(f, "HudMode = %s\n", ((GameKeys *)ctx)->value); }
 
+static void github_name(void)
+{
+    static const char *const CASES[][2] = {
+        { "Some-Player85", "Some-Player85" }, { "@name", "name" }, { "  name ", "name" }, { "", "" }, { "@", "" },
+        { "https://github.com/name", "name" }, { "https://GitHub.com/name/repo?tab=x", "name" }, { "github.com/@name", "name" },
+        { "https://github.com/", "" }, { "name\nBugReportSend = 0", "name" }, { "user_corp", "user_corp" },
+        { "a123456789b123456789c123456789d123456789", "a123456789b123456789c123456789d12345678" },
+    };
+    for (size_t i = 0; i < sizeof CASES / sizeof *CASES; ++i) {
+        char out[40];
+        cyc_settings_github_name(CASES[i][0], out, sizeof out);
+        CHECK(!strcmp(out, CASES[i][1]));
+    }
+    char same[40] = "@name";                                       /* in place */
+    cyc_settings_github_name(same, same, sizeof same);
+    CHECK(!strcmp(same, "name"));
+}
+
 static void persistence(const char *dir)
 {
     char path[1024];
@@ -381,6 +399,7 @@ static void persistence(const char *dir)
     s.rewind_enabled = 0; s.rewind_depth = 150; s.rewind_interval = 15;
     s.bug_checkpoints = 30;
     s.bug_send = false;
+    snprintf(s.bug_github, sizeof s.bug_github, "Some-Player85");
     s.hdpack_enabled = 0;
     s.hd_resolution = 16;
     snprintf(s.hdpack_dir,sizeof s.hdpack_dir,"F:/HD Packs/Zelda");
@@ -408,7 +427,7 @@ static void persistence(const char *dir)
     CHECK(back.audio_enabled == 0 && back.volume == 35 && back.skip_launcher == 1);
     CHECK(back.audio_synthesis == 1);
     CHECK(back.rewind_enabled == 0 && back.rewind_depth == 150 && back.rewind_interval == 15);
-    CHECK(back.bug_checkpoints == 30 && !back.bug_send);
+    CHECK(back.bug_checkpoints == 30 && !back.bug_send && !strcmp(back.bug_github, "Some-Player85"));
     CHECK(!back.hdpack_enabled && !strcmp(back.hdpack_dir,s.hdpack_dir));
     CHECK(back.hd_resolution == 16);
     CHECK(!back.zapper_mouse && !back.zapper_crosshair && back.zapper_keys == 3);
@@ -678,6 +697,7 @@ int main(int argc, char **argv)
     shortcut_free();
     fullscreen_chord();
     logical_seats();
+    github_name();
     persistence(argc > 1 ? argv[1] : ".");
     game_actions(argc > 1 ? argv[1] : ".");
 #if CYC_GAME_BUTTONS >= 15

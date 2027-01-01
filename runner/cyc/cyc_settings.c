@@ -185,6 +185,23 @@ static void unread_defaults(CycBindings *b, const uint32_t *read_key, const uint
     }
 }
 
+void cyc_settings_github_name(const char *typed, char *out, size_t n)
+{
+    static const char SITE[] = "github.com/";
+    const char *from = typed;
+    for (const char *c = typed; *c; ++c) {
+        size_t k = 0;
+        while (SITE[k] && tolower((unsigned char)c[k]) == SITE[k]) ++k;
+        if (!SITE[k]) { from = c + k; break; }
+    }
+    while (*from == ' ' || *from == '@') ++from;
+    size_t len = 0;
+    while (len < 39 && len + 1 < n && ((from[len] >= 'a' && from[len] <= 'z') || (from[len] >= 'A' && from[len] <= 'Z') ||
+                                      (from[len] >= '0' && from[len] <= '9') || from[len] == '-' || from[len] == '_')) ++len;
+    memmove(out, from, len);
+    out[len] = 0;
+}
+
 bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSettingsGame *game)
 {
     uint32_t read_key[CYC_INPUT_PLAYERS] = {0}, read_pad[CYC_INPUT_PLAYERS] = {0};      /* the game actions the file names */
@@ -271,6 +288,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
             else if (eq_ci(key,"Depth")) bad = !parse_int(val,&v) || (s->rewind_depth = clampi(v,4,240), 0);
             else if (eq_ci(key,"Interval")) bad = !parse_int(val,&v) || (s->rewind_interval = clampi(v,1,60), 0);
             else if (eq_ci(key,"BugReportSend")) bad = !parse_int(val,&v) || (s->bug_send = v != 0, 0);
+            else if (eq_ci(key,"BugReportGitHub")) cyc_settings_github_name(val, s->bug_github, sizeof s->bug_github);
             else if (eq_ci(key,"BugReportStates")) bad = !parse_int(val,&v) || (s->bug_checkpoints = clampi(v,1,60), 0);
             break;
         case SEC_TOUCH:
@@ -376,8 +394,8 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
         fprintf(f, "Player%dSource = %d\nPlayer%dDevice = %s\nPlayer%dDeadzone = %d\n", p + 1, s->bind.source[p], p + 1,
                 s->bind.device[p], p + 1, s->bind.deadzone[p]);
     fprintf(f, "[Launcher]\nSkipLauncher = %d\n", s->skip_launcher);
-    fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\nBugReportStates = %d\nBugReportSend = %d\n", s->rewind_enabled, s->rewind_depth,
-            s->rewind_interval, s->bug_checkpoints, s->bug_send);
+    fprintf(f, "[Rewind]\nEnabled = %d\nDepth = %d\nInterval = %d\nBugReportStates = %d\nBugReportSend = %d\nBugReportGitHub = %s\n", s->rewind_enabled,
+            s->rewind_depth, s->rewind_interval, s->bug_checkpoints, s->bug_send, s->bug_github);
     fprintf(f, "[Touch]\nControls = %s\nSize = %d\nOpacity = %d\n", s->touch_mode == 1 ? "on" : s->touch_mode == 2 ? "off" : "auto",
             s->touch_size, s->touch_opacity);
     fprintf(f,"[Netplay]\nPlayerName = %s\n",s->netplay_player_name);
