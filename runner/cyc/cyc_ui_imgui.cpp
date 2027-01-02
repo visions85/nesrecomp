@@ -111,7 +111,17 @@ extern "C" void cyc_ui_render(void)
     if (!s_ready || !ui) return;
     const bool game_open = s_game_extras && s_game_extras->ui_is_open && s_game_extras->ui_is_open(s_game_extras->ctx);
     if (!recomp_runtime_ui_is_open(ui) && !recomp_runtime_ui_toast_visible(ui) && !cyc_state_ui_is_open() && !cyc_bug_ui_is_open()) {
-        if (!game_open) return;
+        if (!game_open) {
+            /* Nothing takes ImGui's events during play. They waited in its
+             * queue, and the next text box (the bug report's) got every key
+             * pressed since. */
+            ImGui::SetCurrentContext(s_ctx);
+            ImGuiIO &idle = ImGui::GetIO();
+            idle.ClearEventsQueue();
+            idle.ClearInputKeys();
+            idle.ClearInputMouse();
+            return;
+        }
     }
     cyc_ui_menu_refresh();
     // The picture uses a logical size; the menu uses the whole drawable, then
