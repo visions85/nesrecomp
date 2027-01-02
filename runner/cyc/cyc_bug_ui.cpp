@@ -136,7 +136,7 @@ extern "C" void cyc_bug_ui_render(void) {
     ImGui::Begin("Report a bug", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
     ImGui::SetWindowFontScale(scale);
     ImGui::TextWrapped(online_match ? "What went wrong? The match goes on behind this box."
-                                    : "The game is frozen. What went wrong?");
+                                    : "The game is paused. What went wrong?");
     const float row = ImGui::GetFrameHeightWithSpacing();
     const float below = row * (to_send ? 5.4f : 3.4f) + ImGui::GetTextLineHeightWithSpacing() * ((to_send ? 5.f : 2.f) + (message.empty() ? 0.f : 2.f));
     if (focus) { ImGui::SetKeyboardFocusHere(); focus = false; }
