@@ -304,8 +304,14 @@ static void refresh(void)
     }
     const int family = s_host.pad_family ? s_host.pad_family() : CYC_PAD_FAMILY_GENERIC;
     const bool ps = CYC_PAD_FAMILY_IS_PS(family);
+#ifdef __SWITCH__   /* (no keyboard) */
+    snprintf(s_accept_label, sizeof(s_accept_label), "A");
+    snprintf(s_back_label, sizeof(s_back_label), "B");
+    (void)ps;
+#else
     snprintf(s_accept_label, sizeof(s_accept_label), "Enter / %s", ps ? CYC_GLYPH_CROSS : "A");
     snprintf(s_back_label, sizeof(s_back_label), "Backspace / %s", ps ? CYC_GLYPH_CIRCLE : "B");
+#endif
     for (int i = 0; i < CYC_SC_COUNT; ++i) {
         char hint[64];
         cyc_binding_hint_family(&s_host.settings->bind.shortcut[i], family, hint, sizeof(hint));
@@ -621,7 +627,7 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
     }
     add("cyc.quit", "System", "Quit", "Close the game (the disk save is written first).", RECOMP_RUNTIME_UI_ACTION,
         0, 0, 0, NULL, 0, NULL);
-#ifdef __ANDROID__   /* (no --launcher to bring it back with) */
+#if defined(__ANDROID__) || defined(__SWITCH__)   /* (no --launcher to bring it back with) */
     add("cyc.launcher", "System", "Show the launcher at start", "The window with your games and settings.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
 #endif
     add("cyc.states", "System", "Save states", s_states_help, RECOMP_RUNTIME_UI_ACTION, 0, 0, 0, NULL, 0, NULL);
@@ -650,8 +656,8 @@ RecompRuntimeUi *cyc_ui_menu_create(const CycUiHost *host)
         std.features |= RECOMP_RUNTIME_UI_STANDARD_VIEW_MODE;
         std.view_modes = x->view_modes;
     }
-#ifdef __ANDROID__
-    /* A phone's only window is the whole screen, and its menu is worked with a finger. */
+#if defined(__ANDROID__) || defined(__SWITCH__)
+    /* A phone's only window is the whole screen, and its menu is worked with a finger. A console's is too. */
     std.features &= ~(RECOMP_RUNTIME_UI_STANDARD_FULLSCREEN | RECOMP_RUNTIME_UI_STANDARD_WINDOW_SCALE);
 #endif
     if (cyc_touch_available()) std.menu.presentation_flags |= RECOMP_RUNTIME_UI_PRESENTATION_TOUCH_FRIENDLY;

@@ -1343,7 +1343,8 @@ void apu_operation_sync(void)
          * length races, DMC shifter handoff and frame-sequencer ordering. */
         unsigned n = audio.on ? constant_output_limit(cycles) : 0;
         if (n) { constant_output_run(n); cycles -= n; }
-        else { apu_cycle_run(); --cycles; }
+        /* What ended the span is the next clock's event. */
+        if (cycles) { apu_cycle_run(); --cycles; }
     }
     HR_COUNT(uint64_t steps = hr_cycles - (apu_native_event_cycles - hr_skipped);
         hr_apu_calls += steps; if (audio.on) hr_audio_cycles += steps);
@@ -1783,11 +1784,25 @@ bool cyc_apu_voice_run(CycApuVoice *v,const CycApuWrite *writes,size_t count,
     if(!voice_enter(v))return false;
     apu_set_audio_mute((uint8_t)(~channels&31));
     size_t event=0;
-    for(unsigned cycle=0;cycle<=cycles;cycle++) {
+    for(unsigned cycle=0;;) {
         while(event<count&&writes[event].cycle==cycle) {
             apu_write(writes[event].addr,writes[event].value);++event;
         }
         if(cycle==cycles)break;
+#if NESRECOMP_APU_OPERATION
+        /* Between events only countdowns move: the live unit's arithmetic
+         * span (apu_operation_sync), as far as the next write. A sample
+         * fetch, pending or asked for, stays on the clock below. */
+        if(!apu.dmc_dma) {
+            unsigned next=event<count?writes[event].cycle:cycles;
+            operation_running=true;
+            unsigned n=constant_output_limit(next-cycle);
+            if(n)constant_output_run(n);
+            operation_running=false;
+            cycle+=n;
+            if(cycle==next)continue;
+        }
+#endif
         apu_cycle_run();
         /* An audio fetch services the same DMC output/buffer state. It never
          * repeats a CPU read, steals guest time or touches the live bus. */
@@ -1796,6 +1811,7 @@ bool cyc_apu_voice_run(CycApuVoice *v,const CycApuWrite *writes,size_t count,
             else dmc_dma_get_value(v->read?v->read(v->read_ctx,apu.dmc_addr):0);
         }
         dma_end_of_cycle();
+        ++cycle;
     }
     voice_leave(v);return true;
 }

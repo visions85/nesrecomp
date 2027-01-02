@@ -28,7 +28,7 @@ void finish(int how) {
     is_open = false;
     result = how;
     message.clear();
-#ifdef __ANDROID__
+#if defined(__ANDROID__)
     SDL_StopTextInput();             // puts the system's keyboard away
 #endif
 }
@@ -51,6 +51,18 @@ int to_end(ImGuiInputTextCallbackData *d) {
 void cancel() { cyc_bug_discard(); finish(2); }
 }
 
+#if defined(__SWITCH__)
+// The system's keyboard, over the whole screen, until it is done: HEAD says what for, TEXT is kept when the player cancels. By the program.
+extern "C" bool recomp_switch_keyboard(const char *head, char *text, size_t cap);
+static int write_text;                // pictures until it opens for the text
+// The field just drawn was touched: write in it. It is a new widget then, which shows what was written.
+static void write_here(const char *head, char *to, size_t cap) {
+    if (!ImGui::IsItemActivated()) return;
+    recomp_switch_keyboard(head, to, cap);
+    ++openings;
+}
+#endif
+
 extern "C" void cyc_bug_ui_request(void) { wanted = true; }
 extern "C" bool cyc_bug_ui_take_request(void) { bool w = wanted; wanted = false; return w; }
 extern "C" bool cyc_bug_ui_is_open(void) { return is_open; }
@@ -64,7 +76,11 @@ extern "C" void cyc_bug_ui_open(int *count, bool *send_too, char *name, bool onl
     result = 0;
     ++openings;
     message.clear();
+#if defined(__SWITCH__)
+    write_text = 3;                  // when the box has been on the screen: its keyboard covers it
+#else
     SDL_StartTextInput();
+#endif
 }
 extern "C" bool cyc_bug_ui_type(const char *utf8) {
     if (!is_open) return false;
@@ -88,6 +104,9 @@ extern "C" void cyc_bug_ui_event(const void *event) {
     } else if (ev->type == SDL_CONTROLLERBUTTONDOWN) {
         if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_START) send();
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_B) cancel();
+#if defined(__SWITCH__)
+        else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_A) write_text = 1;
+#endif
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_X && to_send) *to_send = !*to_send;
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) *states = std::max(1, *states - 1);
         else if (ev->cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) *states = std::min(CYC_BUG_STATES_MAX, *states + 1);
@@ -95,10 +114,14 @@ extern "C" void cyc_bug_ui_event(const void *event) {
 }
 extern "C" void cyc_bug_ui_render(void) {
     if (!is_open) return;
+#if defined(__SWITCH__)
+    if (write_text && !--write_text && recomp_switch_keyboard("What went wrong?", text, sizeof(text))) ++openings;
+    focus = false;
+#endif
     ImFont *font = static_cast<ImFont *>(cyc_state_ui_font());
     if (font) ImGui::PushFont(font);
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     const float scale = std::max(1.f, vp->WorkSize.y / 480.f);       // for a finger; at the top, over the system's keyboard
     const float at = 0.f;
 #else
@@ -120,9 +143,15 @@ extern "C" void cyc_bug_ui_render(void) {
     ImGui::PushID(openings);         // a new widget each time: ImGui keeps an active one's old text
     ImGui::InputTextMultiline("##text", text, sizeof(text), ImVec2(-1, std::max(row * 2, ImGui::GetContentRegionAvail().y - below)),
                               ImGuiInputTextFlags_CallbackAlways, to_end, &at_end);
+#if defined(__SWITCH__)
+    write_here("What went wrong?", text, sizeof(text));
+#endif
     if (github) {
         ImGui::SetNextItemWidth(size.x * .4f);
         ImGui::InputTextWithHint("GitHub username", "optional", who, sizeof(who), ImGuiInputTextFlags_CharsNoBlank);
+#if defined(__SWITCH__)
+        write_here("GitHub username", who, sizeof(who));
+#endif
         if (ImGui::IsItemDeactivated()) take_name();             // shows what goes with the report
         ImGui::TextWrapped("So the developer can find your issue there. It is remembered.");
     }
@@ -140,7 +169,9 @@ extern "C" void cyc_bug_ui_render(void) {
     if (ImGui::Button(sending() ? "Send report" : "Save report", ImVec2(190 * scale, 36 * scale))) send();
     ImGui::SameLine();
     if (ImGui::Button("Cancel", ImVec2(120 * scale, 36 * scale))) cancel();
-#ifndef __ANDROID__
+#if defined(__SWITCH__)
+    ImGui::TextWrapped("A: write    +: %s    B: cancel%s", sending() ? "send" : "save", to_send ? "    X: send it or not" : "");
+#elif !defined(__ANDROID__)
     ImGui::TextWrapped("Ctrl+Enter / Start: %s    Escape / B: cancel%s", sending() ? "send" : "save", to_send ? "    X: send it or not" : "");
 #endif
     if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());

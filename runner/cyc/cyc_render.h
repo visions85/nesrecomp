@@ -80,6 +80,8 @@ bool cyc_render_background(uint32_t *out); /* 256x240 ARGB, false if disabled */
 extern bool cyc_background_enabled;
 extern uint8_t cyc_background_pipe[4];
 void cyc_render_background_output(unsigned pixel, unsigned emphasis, bool grey);
+/* A run of n finished pixels; last = the color the final one leaves in cyc_background_pipe[3]. */
+void cyc_render_background_outputs(unsigned pixel, const uint16_t *colors, unsigned n, uint8_t last);
 
 /* ---- what the frame used ---- */
 /* The background's X at native column 0 of visible line y, 0-511 across the

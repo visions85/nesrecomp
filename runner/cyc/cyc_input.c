@@ -56,6 +56,25 @@ void cyc_bindings_profile(CycBindings *b, const CycInputProfile *profile) {
     }
 }
 
+/* What is on the buttons of a pad that is no PlayStation's, for the player to read. */
+#ifdef __SWITCH__
+enum { HAS_KEYBOARD = 0 };
+#define NAME_LB "L"
+#define NAME_RB "R"
+#define NAME_LT "ZL"
+#define NAME_RT "ZR"
+#define NAME_BACK "MINUS"
+#define NAME_START "PLUS"
+#else
+enum { HAS_KEYBOARD = 1 };
+#define NAME_LB "LB"
+#define NAME_RB "RB"
+#define NAME_LT "LT"
+#define NAME_RT "RT"
+#define NAME_BACK "BACK"
+#define NAME_START "START"
+#endif
+
 void cyc_bindings_default(CycBindings *b)
 {
     memset(b, 0, sizeof(*b));
@@ -67,14 +86,20 @@ void cyc_bindings_default(CycBindings *b)
         SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_BACKSLASH, SDL_SCANCODE_RETURN,
         SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
     };
-    /* The NES pad's B sits left of A: controller X and A (bottom and left face). */
+    /* The NES pad's B sits left of A: controller X and A (bottom and left face). The host of the Switch names the
+     * buttons by what is on them: there the two places are B and Y. */
+#ifdef __SWITCH__
+    enum { BOTTOM = SDL_CONTROLLER_BUTTON_B, LEFT = SDL_CONTROLLER_BUTTON_Y };
+#else
+    enum { BOTTOM = SDL_CONTROLLER_BUTTON_A, LEFT = SDL_CONTROLLER_BUTTON_X };
+#endif
     static const int PAD[CYC_INPUT_BUTTONS] = {
-        CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_A), CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_X),
+        CYC_PAD_BUTTON(BOTTOM), CYC_PAD_BUTTON(LEFT),
         CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_BACK), CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_START),
         CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_UP), CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
         CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_LEFT), CYC_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
     };
-    b->source[0] = 1;
+    b->source[0] = HAS_KEYBOARD ? 1 : 2;
     b->source[1] = 2;
     for (int p = 0; p < CYC_INPUT_PLAYERS; ++p) {
         if(p>1)b->source[p]=2;
@@ -283,20 +308,37 @@ void cyc_binding_hint_family(const CycBinding *b, int family, char *out, size_t 
 void cyc_binding_hint(const CycBinding *b, char *out, size_t n)
 {
     static const struct { int button; const char *hint; } SHORT[] = {
-        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, "LB" }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, "RB" },
+        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, NAME_LB }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, NAME_RB },
         { SDL_CONTROLLER_BUTTON_LEFTSTICK, "L3" },    { SDL_CONTROLLER_BUTTON_RIGHTSTICK, "R3" },
-        { SDL_CONTROLLER_BUTTON_BACK, "BACK" },       { SDL_CONTROLLER_BUTTON_START, "START" },
+        { SDL_CONTROLLER_BUTTON_BACK, NAME_BACK },     { SDL_CONTROLLER_BUTTON_START, NAME_START },
         { SDL_CONTROLLER_BUTTON_GUIDE, "GUIDE" },
     };
     char key[32] = "", pad[48] = "";
-    if (b->key) cyc_key_text(b->key, key, sizeof(key));
+    if (b->key && (HAS_KEYBOARD || !b->pad)) cyc_key_text(b->key, key, sizeof(key));
     if (CYC_PAD_IS_BUTTON(b->pad)) {
         for (size_t i = 0; i < sizeof(SHORT) / sizeof(SHORT[0]); ++i)
             if (b->pad - 1 == SHORT[i].button) snprintf(pad, sizeof(pad), "%s", SHORT[i].hint);
     }
+#ifdef __SWITCH__
+    if (CYC_PAD_IS_COMBO(b->pad)) {     /* (SDL's names for them are not what the buttons say) */
+        static const uint8_t ORDER[] = { SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+            SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+            SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+            SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT };
+        size_t at = 0;
+        for (size_t k = 0; k < sizeof(ORDER) && at < sizeof(pad); ++k) {
+            if (!(pad_mask(b->pad) >> ORDER[k] & 1)) continue;
+            const char *name = SDL_GameControllerGetStringForButton((SDL_GameControllerButton)ORDER[k]);
+            for (size_t i = 0; i < sizeof(SHORT) / sizeof(SHORT[0]); ++i)
+                if (ORDER[k] == SHORT[i].button) name = SHORT[i].hint;
+            int w = snprintf(pad + at, sizeof(pad) - at, "%s%s", at ? "+" : "", name ? name : "?");
+            if (w > 0) at += (size_t)w;
+        }
+    }
+#endif
     if (b->pad && !pad[0]) {
-        if (b->pad == CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1)) snprintf(pad, sizeof(pad), "LT");
-        else if (b->pad == CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1)) snprintf(pad, sizeof(pad), "RT");
+        if (b->pad == CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1)) snprintf(pad, sizeof(pad), NAME_LT);
+        else if (b->pad == CYC_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1)) snprintf(pad, sizeof(pad), NAME_RT);
         else cyc_pad_text(b->pad, pad, sizeof(pad));
     }
     if (key[0] && pad[0]) snprintf(out, n, "%s / %s", key, pad);

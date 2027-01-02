@@ -228,7 +228,7 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
     if (s_extras) cyc_bindings_profile(&s_set.bind, s_extras->input_profile);
     bool had_config = cyc_settings_load(&s_set, s_set_path, stderr, &GAME_KEYS);
     if (s_extras) cyc_settings_profile(&s_set, s_extras->input_profile);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     s_set.fullscreen = 1;                               /* the only window there is */
 #endif
     /* Preserve legacy Zapper choices without modifying the old keybind file. */
@@ -2656,6 +2656,7 @@ int cyc_sdl_main(const char *title_in, int scale)
             cyc_input_taps(&s_taps, &s_set.bind, s_extras->input_profile->tap, &in, &st);
         if (s_extras && s_extras->input_profile && s_extras->input_profile->tap_pad)
             cyc_input_tap_pad(&s_taps, &s_set.bind, s_extras->input_profile->tap_pad, &in, &st);
+        if (s_extras && s_extras->pads) s_extras->pads(s_extras->ctx, &s_set.bind, &in, &st);
         capture_step(&in, &st);   /* the game's button config listening (cyc_mod_input_capture) */
         bool edge[CYC_SC_COUNT];
         for (int i = 0; i < CYC_SC_COUNT; ++i) {

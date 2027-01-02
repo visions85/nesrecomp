@@ -26,10 +26,8 @@
 #define RETURN_PC 0x5FFFu
 
 /* ---- ROM read substitution (cyc_mod.h) ----
- * A cheat set is a handful of entries at most, so a linear scan behind a NULL
- * guard beats anything indexed: hw_machine.c calls this once per ROM read, and
- * for every game that has not asked for a cheat it is one load and a branch. */
-#define CYC_MOD_READ_OVERRIDES_MAX 64
+ * hw_machine.c asks once per ROM read: a NULL guard for every game that has
+ * not asked for a cheat, and a mark per page for one that has. */
 static CycModReadOverride read_overrides[CYC_MOD_READ_OVERRIDES_MAX];
 static unsigned read_override_count;
 const CycModReadOverride *cyc_mod_rom_read_overrides;
@@ -164,6 +162,11 @@ void cyc_render_background_output(unsigned pixel,unsigned emphasis,bool grey) {
     uint8_t value=cyc_background_pipe[3];if(grey)value&=0x30;
     background_frame[pixel]=(uint16_t)(value|(emphasis<<6));
     if(pixel==256*240-1)background_valid=true;
+}
+void cyc_render_background_outputs(unsigned pixel,const uint16_t *colors,unsigned n,uint8_t last) {
+    memcpy(background_frame+pixel,colors,n*sizeof *colors);
+    cyc_background_pipe[3]=last;
+    if(pixel+n==256*240)background_valid=true;
 }
 bool cyc_render_background(uint32_t *out) {
     if(!cyc_background_enabled||!background_valid||!out)return false;
@@ -329,13 +332,7 @@ int cyc_mod_prg_bank_read(uint8_t bank, uint16_t address)
     if (hw_cart.mapper == 4 && base && bank >= base) phys = hw_cart.prg_alias[bank];
     uint32_t offset = phys * 0x2000u + (address & 0x1FFFu);
     if (offset >= hw_cart.prg_len) return -1;
-    uint8_t value = hw_cart.prg[offset];
-    for (unsigned i = 0; i < redirect_count; i++)
-        if (offset - redirects[i].offset < redirects[i].len) { value = hw_cart.prg[redirects[i].src + (offset - redirects[i].offset)]; break; }
-    const CycModReadOverride *t = cyc_mod_rom_read_overrides;
-    for (unsigned i = 0, n = t ? cyc_mod_rom_read_override_count() : 0; i < n; i++)
-        if (t[i].qualified ? offset == t[i].prg_offset && value == t[i].compare : t[i].addr == address) return t[i].value;
-    return value;
+    return hw_rom_substitute(address, offset, hw_cart.prg[offset]);
 }
 static bool s_mod_headless = true;
 bool cyc_mod_headless(void) { return s_mod_headless; }

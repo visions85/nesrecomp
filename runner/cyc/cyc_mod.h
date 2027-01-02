@@ -75,13 +75,15 @@ bool    cyc_mod_poke(uint16_t addr, uint8_t value);
  *
  * Host policy, not machine state: overrides are not serialized, and the host
  * tears them down with cyc_mod_clear_rom_read_overrides(). Empty (NULL) unless
- * a game sets one, so every other title pays a load and a branch per ROM read. */
+ * a game sets one, so every other title pays a load and a branch per ROM read;
+ * with some set, only reads of a page that holds one look through the table. */
 typedef struct {
     uint16_t addr;   /* $8000-$FFFF */
     uint8_t  value;
     uint8_t  compare, qualified;
     uint32_t prg_offset;
 } CycModReadOverride;
+#define CYC_MOD_READ_OVERRIDES_MAX 64
 extern const CycModReadOverride *cyc_mod_rom_read_overrides;
 unsigned cyc_mod_rom_read_override_count(void);
 /* Adds or replaces the override for addr. False when addr is not ROM, or the

@@ -73,6 +73,9 @@ struct RecompRuntimeUiCallbacks;
 struct RecompLauncherCGameFiles;
 struct RecompLauncherCUpdateCheck;
 struct CycInputProfile;
+struct CycBindings;
+struct CycInputFrame;
+struct CycInputState;
 
 typedef struct {
     const char *name;         /* "--widescreen" */
@@ -180,6 +183,10 @@ typedef struct CycHostExtras {
      * NULL: the image's own name. States an earlier version saved under the
      * image's name are renamed at the start. */
     const char *state_name;
+    /* What the controllers press, as the bindings make it, for the title to
+     * change (window only): before anything records it, so that a recording
+     * plays the same where this is not set. */
+    void (*pads)(void *ctx, const struct CycBindings *b, const struct CycInputFrame *in, struct CycInputState *st);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);
