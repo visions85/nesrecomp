@@ -284,7 +284,7 @@ HW_ALWAYS_INLINE uint32_t hw_cart_chr_index(uint16_t a)
 {
     if (hw_cart.mapper==5) return hw_cart_mmc5_chr_index(a);
     uint32_t index = hw_cart.chr_off[(a >> 10) & 7] | (a & 0x3FF);
-    return hw_cart.chr_ram && hw_cart.chr_len ? index % hw_cart.chr_len : index;
+    return hw_cart.chr_ram && hw_cart.chr_len && index >= hw_cart.chr_len ? index % hw_cart.chr_len : index;
 }
 
 /* CIRAM A10 as the cartridge drives it, as a CIRAM index bit. */
@@ -314,6 +314,7 @@ void hw_clock_run_ticks(int n);
 
 /* A CPU or DMA bus access through the memory map. */
 uint8_t hw_bus_read(uint16_t addr);
+uint8_t hw_rom_substitute(uint16_t addr, uint32_t offset, uint8_t value);   /* redirects and overrides (cyc_mod.h) */
 void    hw_bus_write(uint16_t addr, uint8_t value);
 
 /* The code watch: RAM bytes that some compiled RAM view folds to a constant

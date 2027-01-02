@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(__ANDROID__) && !defined(__SWITCH__) && !defined(__EMSCRIPTEN__)
 #include <SDL_opengl.h>
 
 #define GLSL_FUNCTIONS(X) \

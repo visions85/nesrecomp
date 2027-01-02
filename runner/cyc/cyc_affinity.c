@@ -116,6 +116,16 @@ void cyc_affinity_pin(int role)
         fprintf(stderr, "[cyc threads] could not pin the %s thread\n", role == CYC_PIN_EMU ? "emulation" : "main");
 }
 
+#elif defined(__SWITCH__)
+/* A Switch leaves a thread where it started: the picture has core 0, the emulation core 1, and the host starts all others on core 2. */
+#include <switch.h>
+void cyc_affinity_pin(int role)
+{
+    const int core = role == CYC_PIN_EMU ? 1 : 0;
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2C);
+}
+
 #else
 void cyc_affinity_pin(int role) { (void)role; }
 #endif

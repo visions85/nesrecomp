@@ -73,6 +73,9 @@ struct RecompRuntimeUiCallbacks;
 struct RecompLauncherCGameFiles;
 struct RecompLauncherCUpdateCheck;
 struct CycInputProfile;
+struct CycBindings;
+struct CycInputFrame;
+struct CycInputState;
 
 typedef struct {
     const char *name;         /* "--widescreen" */
@@ -184,6 +187,10 @@ typedef struct CycHostExtras {
      * version in place): this start goes back there without the launcher.
      * Asked once, when every file is there; a missing one opens the launcher. */
     bool (*straight_in)(void *ctx);
+    /* What the controllers press, as the bindings make it, for the title to
+     * change (window only): before anything records it, so that a recording
+     * plays the same where this is not set. */
+    void (*pads)(void *ctx, const struct CycBindings *b, const struct CycInputFrame *in, struct CycInputState *st);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

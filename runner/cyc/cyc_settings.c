@@ -24,8 +24,8 @@ void cyc_settings_default(CycSettings *s)
     s->integer_scale = 1;
     s->linear_filter = 0;
     s->sharp_filter = 0;
-#ifdef __ANDROID__
-    s->integer_scale = 0;                               /* the whole height of a phone, with even pixels all the same */
+#if defined(__ANDROID__) || defined(__SWITCH__)
+    s->integer_scale = 0;                               /* the whole height of the screen, with even pixels all the same */
     s->sharp_filter = 1;
 #endif
     s->vsync = 1;

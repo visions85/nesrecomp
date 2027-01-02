@@ -107,7 +107,7 @@ typedef struct {
     int pad;   /* portable encoding, 0 = unbound */
 } CycBinding;
 
-typedef struct {
+typedef struct CycBindings {
     int  source[CYC_INPUT_PLAYERS];            /* 0 none, 1 keyboard, 2 gamepad */
     char device[CYC_INPUT_PLAYERS][40];        /* preferred controller GUID ("" = any free one) */
     int  deadzone[CYC_INPUT_PLAYERS];          /* 0..100 percent of full stick travel */
@@ -159,7 +159,7 @@ void cyc_binding_hint(const CycBinding *b, char *out, size_t n);
 void cyc_binding_hint_family(const CycBinding *b, int family, char *out, size_t n);
 
 /* One frame of device state. */
-typedef struct {
+typedef struct CycInputFrame {
     const uint8_t *keys;                       /* SDL_GetKeyboardState */
     int            key_count;
     int            pad_count;
@@ -168,7 +168,7 @@ typedef struct {
     const char    *pad_guid[CYC_INPUT_MAX_PADS];
 } CycInputFrame;
 
-typedef struct {
+typedef struct CycInputState {
     uint8_t buttons[CYC_INPUT_PLAYERS];        /* NES pad bits, opposite directions resolved */
     bool    shortcut[CYC_SC_COUNT];            /* held this frame */
     int     player_pad[CYC_INPUT_PLAYERS];     /* index into the frame's pads, -1 none */
