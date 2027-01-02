@@ -14,7 +14,7 @@
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_sdlrenderer2.h"
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
 #include "common/backends/imgui/imgui_touch.h"
 #endif
 
@@ -132,7 +132,7 @@ extern "C" void cyc_ui_render(void)
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     static ImGuiTouch touch;
     imgui_touch_frame(touch, io.DisplaySize.y / 540.0f);
 #endif

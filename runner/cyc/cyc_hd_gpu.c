@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(CYC_WITH_SDL) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#if defined(CYC_WITH_SDL) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__SWITCH__)
 #include <SDL.h>
 #if SDL_VERSION_ATLEAST(2, 0, 10)
 #define CYC_HD_GL 1

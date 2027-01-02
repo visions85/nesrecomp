@@ -306,7 +306,7 @@ extern "C" void cyc_state_ui_render(void) {
     if (!mode) return;
     if (font) ImGui::PushFont(font);
     ImGuiViewport *vp = ImGui::GetMainViewport();
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__SWITCH__)
     const float k = std::max(1.f, vp->WorkSize.y / 480.f);           // for a finger on a small screen
 #else
     const float k = 1.f;
@@ -322,6 +322,8 @@ extern "C" void cyc_state_ui_render(void) {
     if (mode == 1) {
 #ifdef __ANDROID__
         ImGui::TextWrapped("Tap a slot, then save to it or load it.");
+#elif defined(__SWITCH__)
+        ImGui::TextWrapped("A: load   X: save   B: close");
 #else
         ImGui::TextWrapped("Enter / A: load   S / X: save   Escape / B: close");
 #endif
@@ -356,6 +358,8 @@ extern "C" void cyc_state_ui_render(void) {
     } else {
 #ifdef __ANDROID__
         ImGui::TextWrapped("Slide along the bar to a moment.");
+#elif defined(__SWITCH__)
+        ImGui::TextWrapped("Left / Right: choose a moment   A: resume   B: cancel");
 #else
         ImGui::TextWrapped("Left / Right: choose a moment   Enter / A: resume   Escape / B: cancel");
 #endif
