@@ -180,6 +180,10 @@ typedef struct CycHostExtras {
      * NULL: the image's own name. States an earlier version saved under the
      * image's name are renamed at the start. */
     const char *state_name;
+    /* The title has just been started by itself, out of the game (it put a new
+     * version in place): this start goes back there without the launcher.
+     * Asked once, when every file is there; a missing one opens the launcher. */
+    bool (*straight_in)(void *ctx);
 } CycHostExtras;
 
 const CycHostExtras *cyc_host_extras(void);

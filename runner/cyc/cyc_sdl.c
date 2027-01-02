@@ -262,7 +262,8 @@ int cyc_sdl_prelaunch(const char **rom_path, const char *cli_bios, NesFdsHleAsk 
     const char *no = getenv("NESRECOMP_NO_LAUNCHER");
     extern bool cyc_sdl_force_launcher;
     const bool ready = !s_extras || !s_extras->files_ready || s_extras->files_ready(s_extras->ctx, false);
-    if (cyc_sdl_force_launcher || (!(no && *no && *no != '0') && (!s_set.skip_launcher || !ready))) {
+    const bool straight = ready && s_extras && s_extras->straight_in && s_extras->straight_in(s_extras->ctx);
+    if (cyc_sdl_force_launcher || (!(no && *no && *no != '0') && ((!s_set.skip_launcher && !straight) || !ready))) {
         cyc_sdl_force_launcher=false;
         /* The launcher's BIOS state runs the host's own lookup (cyc_fds_bios.h);
          * its pick comes back in s_set.fds_bios. PLAY commits the Mods
