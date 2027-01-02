@@ -669,29 +669,80 @@ uint8_t hw_read(uint16_t addr)
 
 /* A cheat's read substitution (cyc_mod.h), applied last so it wins over the
  * board: a cheat the mapper can undo is not a cheat. Empty for every game that
- * has not asked for one, so this costs a load and a branch per ROM read. */
-static inline uint8_t hw_rom_read_override(uint16_t addr, uint8_t value)
+ * has not asked for one, so this costs a load and a branch per ROM read.
+ *
+ * A game that has some reads far more bytes outside the substituted ranges
+ * than in them: every 256-byte page of the PRG image says whether anything in
+ * it is substituted (low bits: 0 no redirect, n the one that is number n - 1,
+ * ROM_MARK_MANY look through the list; ROM_MARK_OVERRIDE: an override). */
+enum { ROM_MARK_PAGES = 1 << 15, ROM_MARK_MANY = 127, ROM_MARK_OVERRIDE = 128 };
+static uint8_t rom_mark[ROM_MARK_PAGES], rom_mark_addr[256];
+static struct { uint32_t first, end; } rom_marked[CYC_MOD_PRG_REDIRECTS_MAX];
+static unsigned rom_marked_count;
+static uint32_t rom_mark_overrides[CYC_MOD_READ_OVERRIDES_MAX];
+static unsigned rom_mark_override_count;
+
+static void rom_marks_build(void)
 {
+    for (unsigned i = 0; i < rom_marked_count; i++)
+        memset(rom_mark + rom_marked[i].first, 0, rom_marked[i].end - rom_marked[i].first);
+    for (unsigned i = 0; i < rom_mark_override_count; i++) rom_mark[rom_mark_overrides[i]] = 0;
+    memset(rom_mark_addr, 0, sizeof rom_mark_addr);
+    rom_marked_count = rom_mark_override_count = 0;
     const CycModPrgRedirect *r = cyc_mod_prg_redirects;
-    if (r) {
-        uint32_t offset = hw_cart.prg_off[(addr >> 12) & 7] + (addr & 0xFFFu);
-        for (unsigned i = 0, n = cyc_mod_prg_redirect_count(); i < n; i++)
+    for (unsigned i = 0, n = r ? cyc_mod_prg_redirect_count() : 0; i < n; i++) {
+        uint64_t first = r[i].offset >> 8, end = ((uint64_t)r[i].offset + r[i].len + 255) >> 8;
+        if (end > ROM_MARK_PAGES) end = ROM_MARK_PAGES;
+        if (first >= end) continue;
+        for (uint64_t p = first; p < end; p++)
+            rom_mark[p] = rom_mark[p] || i + 1 >= ROM_MARK_MANY ? ROM_MARK_MANY : (uint8_t)(i + 1);
+        rom_marked[rom_marked_count].first = (uint32_t)first;
+        rom_marked[rom_marked_count++].end = (uint32_t)end;
+    }
+    const CycModReadOverride *t = cyc_mod_rom_read_overrides;
+    for (unsigned i = 0, n = t ? cyc_mod_rom_read_override_count() : 0; i < n; i++) {
+        uint32_t page = t[i].prg_offset >> 8;
+        if (!t[i].qualified) rom_mark_addr[t[i].addr >> 8] = 1;
+        else if (page < ROM_MARK_PAGES) {
+            rom_mark[page] |= ROM_MARK_OVERRIDE;
+            rom_mark_overrides[rom_mark_override_count++] = page;
+        }
+    }
+}
+
+/* VALUE is the byte at OFFSET of the PRG image, read at ADDR. */
+uint8_t hw_rom_substitute(uint16_t addr, uint32_t offset, uint8_t value)
+{
+    unsigned mark = offset >> 8 < ROM_MARK_PAGES ? rom_mark[offset >> 8] : ROM_MARK_MANY | ROM_MARK_OVERRIDE;
+    if (!(mark | rom_mark_addr[addr >> 8])) return value;
+    const CycModPrgRedirect *r = cyc_mod_prg_redirects;
+    unsigned which = mark & ROM_MARK_MANY;
+    if (which && r) {
+        unsigned i = which == ROM_MARK_MANY ? 0 : which - 1;
+        unsigned n = which == ROM_MARK_MANY ? cyc_mod_prg_redirect_count() : which;
+        for (; i < n; i++)
             if (offset - r[i].offset < r[i].len) { value = hw_cart.prg[r[i].src + (offset - r[i].offset)]; break; }
     }
     const CycModReadOverride *t = cyc_mod_rom_read_overrides;
-    if (!t) return value;
+    if (!t || !((mark & ROM_MARK_OVERRIDE) | rom_mark_addr[addr >> 8])) return value;
     for (unsigned i = 0, n = cyc_mod_rom_read_override_count(); i < n; i++) {
         if (t[i].qualified) {
-            uint32_t offset = hw_cart.prg_off[(addr >> 12) & 7] + (addr & 0xFFFu);
             if (offset < hw_cart.prg_len && offset == t[i].prg_offset && value == t[i].compare) return t[i].value;
         } else if (t[i].addr == addr) return t[i].value;
     }
     return value;
 }
 
+static inline uint8_t hw_rom_read_override(uint16_t addr, uint8_t value)
+{
+    if (!cyc_mod_prg_redirects && !cyc_mod_rom_read_overrides) return value;
+    return hw_rom_substitute(addr, hw_cart.prg_off[(addr >> 12) & 7] + (addr & 0xFFFu), value);
+}
+
 bool hw_rom_reads_live;
 void hw_rom_reads_refresh(void)
 {
+    rom_marks_build();
     hw_rom_reads_live = hw_prg_data_modified || cyc_mod_rom_read_overrides != NULL || cyc_mod_prg_redirects != NULL;
 }
 

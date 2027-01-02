@@ -390,32 +390,49 @@ static void pn_draw(unsigned line, unsigned xa, unsigned xb, uint64_t ls)
         }
         return;
     }
+    if (xa >= xb) return;
     if (!pn.row_valid) pn_object_row();
-    const uint8_t (*t)[4] = hw_ppu_raster.tile[hw_ppu_raster.cur];
-    unsigned fx = ppu.fine_x;
-    bool bg = ppu.show_bg, spr = ppu.show_spr;
-    for (unsigned x = xa; x < xb; ++x) {
-        unsigned p = x + fx, sh = 7 - (p & 7);
-        const uint8_t *tile = t[p >> 3];
-        unsigned c = ((tile[0] >> sh) & 1) | (((tile[1] >> sh) & 1) << 1);
-        unsigned bgi = c ? (unsigned)(tile[2] << 2) | c : 0;
-        if (p < 16 && hw_ppu_raster.head_valid && !(hw_ppu_raster.loaded[hw_ppu_raster.cur] >> (p >> 3) & 1)) {
-            bgi = hw_ppu_raster.head[p];
-            c = bgi & 3;
-            if (!c) bgi = 0;
+    /* Nothing that decides a pixel changes inside a span: the background's
+     * palette indexes eight at a time (little-endian: byte 0 is the leftmost
+     * pixel), then the objects over them. */
+    const HwPpuRaster *R = &hw_ppu_raster;
+    const uint8_t (*t)[4] = R->tile[R->cur];
+    unsigned fx = ppu.fine_x, n = xb - xa, k0 = (xa + fx) >> 3, k1 = (xb - 1 + fx) >> 3;
+    uint16_t color[32];
+    for (unsigned i = 0; i < 32; ++i) color[i] = (uint16_t)((ppu.palette[i] & mask) | high);
+    uint8_t bg[280];
+    if (ppu.show_bg) {
+        const uint64_t ones = UINT64_C(0x0101010101010101), spread = UINT64_C(0x8040201008040201);
+        for (unsigned k = k0; k <= k1; ++k) {
+            uint64_t lo = t[k][0] * spread >> 7 & ones, hi = t[k][1] * spread >> 7 & ones;
+            uint64_t v = lo | hi << 1 | (lo | hi) * ((unsigned)t[k][2] << 2);
+            memcpy(bg + 8 * k, &v, 8);
         }
-        if (!bg || (x < 8 && !ppu.show_bg8)) c = bgi = 0;
-        unsigned s = spr && (x >= 8 || ppu.show_spr8) ? pn.row[x] : 0;
-        unsigned idx = (s & 3) && (!c || !(s & 0x10)) ? 0x10u | (s & 0x0f) : bgi;
-        uint16_t out = (uint16_t)((ppu.palette[idx] & mask) | high);
-        hw_frame_index[off + x] = out;
-        hw_frame_bg[off + x] = c != 0;
-        if (cyc_background_enabled) {
-            cyc_background_pipe[3] = ppu.palette[bgi] & 0x3f;
-            cyc_render_background_output(off + x, emphasis, grey);
+        if (R->head_valid)
+            for (unsigned q = xa + fx; q < 16 && q < xb + fx; ++q)
+                if (!(R->loaded[R->cur] >> (q >> 3) & 1)) bg[q] = (R->head[q] & 3) ? R->head[q] : 0;
+        if (!ppu.show_bg8)
+            for (unsigned x = xa; x < 8 && x < xb; ++x) bg[x + fx] = 0;
+    } else memset(bg + xa + fx, 0, n);
+    const uint8_t *b = bg + xa + fx, *row = pn.row + xa;
+    uint16_t *out = hw_frame_index + off + xa;
+    uint8_t *solid = hw_frame_bg + off + xa;
+    for (unsigned i = 0; i < n; ++i) { out[i] = color[b[i]]; solid[i] = (b[i] & 3) != 0; }
+    if (cyc_background_enabled) cyc_render_background_outputs(off + xa, out, n, ppu.palette[b[n - 1]] & 0x3f);
+    if (ppu.show_spr && ppu.nat.cur_n)
+        for (unsigned i = !ppu.show_spr8 && xa < 8 ? 8 - xa : 0; i < n; ) {
+            uint64_t any = 0;
+            unsigned m = n - i < 8 ? n - i : 8;
+            memcpy(&any, row + i, m);
+            if (any)
+                for (unsigned e = i; e < i + m; ++e) {
+                    unsigned o = row[e];
+                    if ((o & 3) && (!(b[e] & 3) || !(o & 0x10))) out[e] = color[0x10u | (o & 0x0f)];
+                }
+            i += m;
         }
-        if (hw_zapper.port) { hw_zapper.dots = pn.zbase + ls + x + 4; hw_zapper_pixel((int)x, (int)line, out); }
-    }
+    if (hw_zapper.port)
+        for (unsigned x = xa; x < xb; ++x) { hw_zapper.dots = pn.zbase + ls + x + 4; hw_zapper_pixel((int)x, (int)line, hw_frame_index[off + x]); }
 }
 
 /* ---- spans ---- */
@@ -492,6 +509,18 @@ static void pn_bg_slot(unsigned k, bool next, unsigned b, unsigned d0, unsigned 
     /* Boards that react to fetched addresses see every step whether or not
      * the frame is drawn. */
     bool steps = draw || pn.fetch_always || s0;
+    /* All four reads in this span and no scroll or table copy among them. */
+    if (steps && b + 2 >= d0 && b + 8 < d1 && ppu.nat.vprev_at - base > 8 && ppu.nat.tableprev_at - base > 8) {
+        R->nt = pn_nt((uint16_t)(0x2000 | (v & 0x0fff)));
+        uint8_t at = pn_nt((uint16_t)(0x23c0 | (v & 0x0c00) | ((v >> 4) & 0x38) | ((v >> 2) & 7)));
+        R->at = (uint8_t)((at >> (((v >> 4) & 4) | (v & 2))) & 3);
+        uint16_t a = (uint16_t)((unsigned)ppu.bg_table << 12 | R->nt << 4 | ((v >> 12) & 7));
+        R->lo = pn_chr(a);
+        uint8_t hi = pn_chr((uint16_t)(a | 8));
+        if (s0) (next ? ppu.nat.next_s0m : ppu.nat.cur_s0m)[k - s0k] = (uint8_t)(R->lo | hi);
+        if (draw) pn_store_tile(R->cur ^ (next ? 1u : 0u), k, R->lo, hi, R->at);
+        return;
+    }
     if (steps) {
         if (b + 2 >= d0 && b + 2 < d1)
             R->nt = pn_nt((uint16_t)(0x2000 | (v & 0x0f00) | (PN_BEFORE_V(2) & 0xff)));
